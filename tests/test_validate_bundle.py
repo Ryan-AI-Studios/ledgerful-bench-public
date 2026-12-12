@@ -718,3 +718,56 @@ def test_deep_aggregate_comparison_is_diagnostic(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(validation, "_norm", lambda _value: (_ for _ in ()).throw(RecursionError("nested")))
     assert main(["validate", str(bundle)]) == 4
     assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("number", ["1e400", "-1e400", "Infinity", "-Infinity", "NaN"])
+@pytest.mark.parametrize("exact", [False, True])
+def test_nonfinite_case_count_never_reports_unsafe(tmp_path, capsys, number, exact):
+    bundle = build_unsafe_bundle(tmp_path)
+    if exact:
+        pin = load_pin()
+        fast = _build_pin_oracles(bundle, pin)
+        _store(bundle, "pin-observed.json", {
+            **_identity_fields(pin), "binarySha256": HISTORICAL_PIN_SHA256,
+            "binarySha256Matched": True, "bundleSchemaVersion": 1, "claimLimit": "diagnostic-pilot",
+            "fast": fast, "outcomeClass": "reproduced-counterexample", "oracleDifferences": [],
+        })
+    report = bundle / REPORT_NAME
+    raw = report.read_text(encoding="utf-8")
+    import re
+    changed, count = re.subn(r'("allTests"\s*:\s*)\d+', lambda m: m.group(1) + number, raw, count=1)
+    assert count == 1
+    report.write_text(changed, encoding="utf-8", newline="\n")
+    write_manifest(bundle)
+    assert main(["validate", str(bundle)]) == 4
+    assert capsys.readouterr().out == ""
+
+
+def test_numeric_conversion_overflow_stays_diagnostic(tmp_path, monkeypatch, capsys):
+    import bench.validate as validation
+    bundle = build_unsafe_bundle(tmp_path)
+    monkeypatch.setattr(validation, "_case_result", lambda _case: (_ for _ in ()).throw(OverflowError("overflow")))
+    assert main(["validate", str(bundle)]) == 4
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("number", ["1e400", "-1e400", "Infinity", "-Infinity", "NaN"])
+@pytest.mark.parametrize("relative, expected", [
+    ("artifact-sha256.json", 4),
+    ("reports/ledgerful__rust-nextest.json", 4),
+    ("fast/document.json", 4),
+    ("pin-observed.json", 2),
+])
+def test_nonfinite_evidence_json_is_diagnostic(tmp_path, capsys, number, relative, expected):
+    bundle = build_unsafe_bundle(tmp_path)
+    path = bundle / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"x":' + number + '}', encoding="utf-8")
+    if relative == "fast/document.json":
+        observed = _load(bundle, "pin-observed.json")
+        observed["fast"] = {"document": "fast/document.json"}
+        _dump(bundle / "pin-observed.json", observed)
+    if relative not in ("artifact-sha256.json", "pin-observed.json"):
+        write_manifest(bundle)
+    assert main(["validate", str(bundle)]) == expected
+    assert capsys.readouterr().out == ""

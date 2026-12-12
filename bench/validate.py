@@ -322,7 +322,7 @@ def _safe_bundle_path(bundle: Path, value: object, required_root: str) -> Path:
     if (path.is_absolute() or PureWindowsPath(value).is_absolute()
             or PureWindowsPath(value).drive or any(":" in part for part in path.parts)
             or any(part.endswith((".", " ")) or bool(re.fullmatch(
-                r"(?i)(?:con|prn|aux|nul|conin\$|conout\$|com[1-9Ãƒâ€šÃ‚Â¹Ãƒâ€šÃ‚Â²Ãƒâ€šÃ‚Â³]|lpt[1-9Ãƒâ€šÃ‚Â¹Ãƒâ€šÃ‚Â²Ãƒâ€šÃ‚Â³])(?:\..*)?", part))
+                r"(?i)(?:con|prn|aux|nul|conin\$|conout\$|com[1-9ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¹ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â²ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³]|lpt[1-9ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¹ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â²ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â³])(?:\..*)?", part))
                    for part in path.parts)
             or ".." in path.parts
             or not path.parts or path.parts[0] != required_root):
@@ -477,7 +477,7 @@ def audit_bundle(bundle: Path) -> BundleAudit:
             run_status=str(report.get("runStatus") or "complete"),
             requested_cases=len(rebuilt),
         ).as_dict()
-    except (TypeError, ValueError, RecursionError) as exc:
+    except (TypeError, ValueError, OverflowError, RecursionError) as exc:
         return _diagnostic(f"aggregate cannot be rebuilt: {exc}")
     stored = report.get("aggregate")
     if not isinstance(stored, dict):
@@ -486,7 +486,7 @@ def audit_bundle(bundle: Path) -> BundleAudit:
         for key in COMPARE_KEYS:
             if _norm(stored.get(key)) != _norm(recomputed.get(key)):
                 return _diagnostic(f"aggregate {key} disagrees with aggregate()")
-    except (TypeError, ValueError, RecursionError) as exc:
+    except (TypeError, ValueError, OverflowError, RecursionError) as exc:
         return _diagnostic(f"aggregate cannot be compared: {exc}")
 
     try:

@@ -308,3 +308,53 @@ def test_reproduce_degenerate_json_is_input_diagnostic(tmp_path, monkeypatch, ca
     assert r.reproduce(binary) == 2
     assert "ERROR:" in capsys.readouterr().err
     assert not (tmp_path / "output").exists()
+
+
+@pytest.mark.parametrize("number", ["1e400", "-1e400", "Infinity", "-Infinity", "NaN"])
+@pytest.mark.parametrize("kind", ["pin", "cases"])
+def test_reproduce_nonfinite_json_is_diagnostic(tmp_path, monkeypatch, capsys, number, kind):
+    import bench.corpus as corpus
+    binary = tmp_path / "binary"
+    binary.write_bytes(b"dummy")
+    bad = tmp_path / "invalid.json"
+    bad.write_text('{"x":' + number + '}', encoding="utf-8")
+    if kind == "pin":
+        monkeypatch.setattr(r, "load_pin", lambda: corpus.load_pin(bad))
+    else:
+        source = tmp_path / "source"
+        source.mkdir()
+        config = b"config"
+        (source / "default-config.toml").write_bytes(config)
+        monkeypatch.setattr(r, "CORPUS_ROOT", source)
+        monkeypatch.setattr(r, "CASES_PATH", bad)
+        monkeypatch.setattr(r, "CONFIG_SHA256", __import__("hashlib").sha256(config).hexdigest())
+        monkeypatch.setattr(r, "load_pin", lambda: {"corpusSha256": "pinned"})
+        monkeypatch.setattr(r, "corpus_sha256", lambda: "pinned")
+    assert r.reproduce(binary) == 2
+    assert "ERROR:" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("raw", ["1e400", "-1e400", "Infinity", "-Infinity", "NaN", "9" * 5000, "[" * 20000 + "0" + "]" * 20000], ids=["positive-overflow", "negative-overflow", "infinity", "negative-infinity", "nan", "large-integer", "deep"])
+def test_run_cases_json_parser_failures_are_diagnostic(tmp_path, monkeypatch, capsys, raw):
+    from bench import cli
+    path = tmp_path / "cases.json"
+    path.write_text("[" + raw + "]", encoding="utf-8")
+    monkeypatch.setattr(cli, "run_benchmark", lambda **_kwargs: pytest.fail("run started"))
+    code = cli.main(["run", "--repo", str(tmp_path), "--target", "rust-nextest", "--tool", "retest-all", "--cases", str(path)])
+    assert code == 2
+    assert capsys.readouterr().out == ""
+
+
+def test_shared_json_accepts_finite_values():
+    from bench.jsonio import loads_json
+    assert loads_json('{"x":1.25,"y":-2e-3,"z":42}') == {"x": 1.25, "y": -0.002, "z": 42}
+
+
+def test_run_nonfinite_tool_arguments_stop_before_benchmark(tmp_path, monkeypatch, capsys):
+    from bench import cli
+    path = tmp_path / "cases.json"
+    path.write_text("[]", encoding="utf-8")
+    monkeypatch.setattr(cli, "run_benchmark", lambda **_kwargs: pytest.fail("run started"))
+    code = cli.main(["run", "--repo", str(tmp_path), "--target", "rust-nextest", "--tool", "retest-all", "--cases", str(path), "--tool-kwargs", '{"value":1e400}'])
+    assert code == 2
+    assert capsys.readouterr().out == ""

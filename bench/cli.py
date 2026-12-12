@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import selfcheck
 from . import targets as targets_mod
+from .jsonio import loads_json, read_json
 from .nextest import InventoryError
 from .reproduce import reproduce
 from .runner import CaseError, run_benchmark
@@ -120,8 +121,8 @@ def _print_summary(report: dict) -> None:
 def cmd_run(args) -> int:
     cases_path = Path(args.cases)
     try:
-        cases = json.loads(cases_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        cases = read_json(cases_path)
+    except (OSError, ValueError) as exc:
         print(f"ERROR: cannot read cases file: {exc}", file=sys.stderr)
         return EXIT_CANNOT_RUN
     if not isinstance(cases, list):
@@ -139,6 +140,12 @@ def cmd_run(args) -> int:
         return EXIT_CANNOT_RUN
 
     try:
+        tool_kwargs = loads_json(args.tool_kwargs) if args.tool_kwargs else None
+    except ValueError as exc:
+        print(f"ERROR: cannot read tool arguments: {exc}", file=sys.stderr)
+        return EXIT_CANNOT_RUN
+
+    try:
         report = run_benchmark(
             repo=args.repo,
             target_name=args.target,
@@ -146,7 +153,7 @@ def cmd_run(args) -> int:
             cases=cases,
             ground_truth=args.ground_truth,
             timeout=args.timeout,
-            tool_kwargs=json.loads(args.tool_kwargs) if args.tool_kwargs else None,
+            tool_kwargs=tool_kwargs,
             tests_file=args.tests_file or None,
             repair_control=args.repair_control,
             allow_unqualified_nextest=args.allow_unqualified_nextest,
