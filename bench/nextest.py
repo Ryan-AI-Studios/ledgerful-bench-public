@@ -25,12 +25,13 @@ makes the run ``malformed`` so it is investigated, not guessed.
 
 from __future__ import annotations
 
-import json
 import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, Sequence
+
+from .jsonio import loads_json
 
 QUALIFIED_NEXTEST = ("0.9.140",)
 
@@ -204,20 +205,30 @@ def parse_list_json(stdout: str, returncode: int | None, nextest: str | None = N
     if returncode != 0:
         raise InventoryError(f"nextest list exited {returncode!r}; refusing to infer an inventory")
     try:
-        doc = json.loads(stdout)
-    except json.JSONDecodeError as exc:
-        raise InventoryError(f"nextest list output is not JSON: {exc}") from exc
+        doc = loads_json(stdout)
+    except ValueError as exc:
+        raise InventoryError(f"invalid nextest list JSON: {exc}") from exc
     suites = doc.get("rust-suites") if isinstance(doc, dict) else None
     if not isinstance(suites, dict):
         raise InventoryError("nextest list JSON has no 'rust-suites' object")
     tests: list[str] = []
     ignored: list[str] = []
     for binary_id, suite in suites.items():
-        for name, meta in (suite.get("testcases") or {}).items():
-            if not isinstance(meta, dict) or meta.get("kind") != "test":
-                continue
+        if not isinstance(suite, dict):
+            raise InventoryError(f"list JSON suite {binary_id!r} is not an object")
+        cases = suite.get("testcases")
+        if not isinstance(cases, dict):
+            raise InventoryError(f"list JSON suite {binary_id!r} has no usable testcases object")
+        for name, meta in cases.items():
             cid = canonical_id(binary_id, name)
-            if meta.get("ignored"):
+            if not isinstance(meta, dict) or not isinstance(meta.get("kind"), str):
+                raise InventoryError(f"list JSON testcase {cid!r} has no usable kind")
+            if meta["kind"] != "test":
+                continue
+            is_ignored = meta.get("ignored", False)
+            if not isinstance(is_ignored, bool):
+                raise InventoryError(f"list JSON testcase {cid!r} has a non-boolean ignored flag")
+            if is_ignored:
                 ignored.append(cid)
                 continue
             # Require an explicit filter-match status. Missing or unknown metadata is

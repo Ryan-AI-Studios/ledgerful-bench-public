@@ -20,6 +20,7 @@ from typing import Protocol, Sequence
 
 from . import nextest
 from .execution import exec_argv
+from .jsonio import read_json
 from .nextest import (  # re-exported for callers and tests
     Inventory,
     InventoryError,
@@ -138,12 +139,11 @@ class LoadedInventory:
 
 def load_inventory_file(path) -> LoadedInventory:
     """Read a cached inventory: v2 object, or a legacy bare list (predict-only)."""
-    import json
     from pathlib import Path
 
     try:
-        doc = json.loads(Path(path).read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError) as exc:
+        doc = read_json(Path(path))
+    except (OSError, ValueError) as exc:
         raise InventoryError(f"cannot read inventory file {path}: {exc}") from exc
     if isinstance(doc, list):
         if not doc or not all(isinstance(x, str) for x in doc):
@@ -151,8 +151,19 @@ def load_inventory_file(path) -> LoadedInventory:
         if len(set(doc)) != len(doc):
             raise InventoryError("legacy inventory file contains duplicate names")
         return LoadedInventory(tuple(sorted(doc)), (), None, "legacy-bare")
-    if isinstance(doc, dict) and doc.get("schemaVersion") == 2:
-        inv = nextest.make_inventory(doc.get("tests") or [], doc.get("ignoredIds") or [], doc.get("nextest"))
+    schema_version = doc.get("schemaVersion") if isinstance(doc, dict) else None
+    if type(schema_version) is int and schema_version == 2:
+        tests = doc.get("tests")
+        ignored = doc.get("ignoredIds")
+        if ignored is None:
+            ignored = []
+        version = doc.get("nextest")
+        for field, ids in (("tests", tests), ("ignoredIds", ignored)):
+            if not isinstance(ids, list) or not all(isinstance(x, str) for x in ids):
+                raise InventoryError(f"v2 inventory {field} must be a list of strings")
+        if version is not None and not isinstance(version, str):
+            raise InventoryError("v2 inventory nextest must be a string or null")
+        inv = nextest.make_inventory(tests, ignored, version)
         bad = [t for t in inv.tests if not nextest.is_canonical(t)]
         if bad:
             raise InventoryError(f"v2 inventory has non-canonical ids, e.g. {bad[:3]}")
