@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .corpus import PIN_PATH, load_pin
-from .evidence import env_name_is_sensitive, is_evidence_path, manifest_rows
+from .evidence import _replace_prefixes, env_name_is_sensitive, is_evidence_path, manifest_rows
 from .metrics import CaseResult, aggregate
 from .nextest import is_canonical, split_id
 
@@ -264,11 +264,19 @@ def _sensitive_values() -> list[str]:
 def _scan_secrets(bundle: Path) -> str | None:
     needles = _host_needles()
     secrets = _sensitive_values()
+    current_root = str(bundle.resolve())
     for path in sorted(p for p in bundle.rglob("*") if p.is_file()):
         relative = path.relative_to(bundle).as_posix()
         if not is_evidence_path(relative):
             continue
         text = path.read_bytes().decode("utf-8", errors="replace")
+        # Only the bundle's current location is knowable after transfer.
+        # Decode JSON backslash escaping as well as the plain-text form.
+        if len(current_root) >= 3 and any(
+            _replace_prefixes(candidate, [(current_root, "<BUNDLE>")]) != candidate
+            for candidate in (text, text.replace("\\\\", "\\"))
+        ):
+            return f"current bundle path remains in {relative}"
         if _CREDENTIAL.search(text):
             return f"credential pattern remains in {relative}"
         for value in secrets:

@@ -127,3 +127,20 @@ def test_windows_bundle_prefix_variants_and_sensitive_values() -> None:
     assert "<BUNDLE>/copy-full" in out
     assert "<BUILD>" in out
     assert secret in out
+
+
+def test_windows_case_and_mixed_separators_preserve_sensitive_and_posix_case() -> None:
+    prefixes = [
+        (r"D:\Outside\Bundle", "<BUNDLE>"),
+        (r"\\Server\Share\Work", "<UNC>"),
+        ("/Case/Sensitive", "<POSIX>"),
+    ]
+    secret = r"d:\outside\bundle\secret-token"
+    text = (r"d:/OUTSIDE\bundle\copy "
+            r"//server/SHARE\work/file "
+            "/case/sensitive /Case/Sensitive " + secret)
+    result = sanitize(text, prefixes, (secret,))
+    assert r"<BUNDLE>\copy" in result
+    assert "<UNC>/file" in result
+    assert "/case/sensitive <POSIX>" in result
+    assert secret in result

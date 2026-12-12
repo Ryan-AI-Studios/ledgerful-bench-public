@@ -11,7 +11,7 @@ python -m bench reproduce --binary path/to/ledgerful
 python -m bench validate output/reproduction/BUNDLE_ID
 ```
 
-Replace the binary placeholder with a path to your executable. The command uses the supplied path directly. Replace the bundle placeholder with the directory printed by the first command. Work repositories and output are created under `output/`. The validator checks the evidence files listed in `artifact-sha256.json`. The work repositories and configuration copy sit outside that manifest.
+Replace the binary placeholder with a path to your executable. The command uses the supplied path directly. Replace the bundle placeholder with the directory printed by the first command. Work repositories and output are created under `output/`. The validator checks the evidence files listed in `artifact-sha256.json`. The work repositories and configuration copy sit outside that manifest. For sharing, select only the manifest and the evidence files it lists, and review those files for local paths, secrets, and proprietary data. Work and copy repositories contain `.git/config` files that can retain absolute paths; they are not sanitized by the evidence writer and need separate review before sharing. The validator can check for the bundle’s current path, but cannot recover an earlier path after the bundle is moved.
 
 ## Read the results
 

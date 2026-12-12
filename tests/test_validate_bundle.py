@@ -520,3 +520,11 @@ def test_measured_corpus_marker_is_checked_but_legacy_bundle_remains_supported(t
     observed["corpusIdentity"] = "future-unknown"
     _store(bundle, "pin-observed.json", observed)
     assert validate_bundle(bundle) == 4
+
+
+def test_current_bundle_path_in_json_argv_is_rejected(tmp_path: Path) -> None:
+    bundle = build_unsafe_bundle(tmp_path)
+    receipt = _load(bundle, "commands/0001-ledgerful/argv.json")
+    receipt["argv"].append(str(bundle / "copy-document"))
+    _store(bundle, "commands/0001-ledgerful/argv.json", receipt)
+    assert validate_bundle(bundle) == 4

@@ -86,7 +86,16 @@ def auto_label(argv: tuple[str, ...]) -> str:
 
 def _replace_prefixes(text: str, prefixes: list[tuple[str, str]]) -> str:
     for prefix, token in prefixes:
-        if prefix and prefix in text:
+        if not prefix:
+            continue
+        # Windows drive and UNC paths are case-insensitive and may mix separators.
+        # POSIX paths remain case-sensitive, including on Windows hosts.
+        windows_path = bool(re.match(r"^[A-Za-z]:[\\/]", prefix) or
+                            re.match(r"^(?:\\\\|//)[^\\/]+[\\/][^\\/]+", prefix))
+        if windows_path:
+            pattern = "".join(r"[\\/]" if char in "\\/" else re.escape(char) for char in prefix)
+            text = re.sub(pattern, lambda _: token, text, flags=re.IGNORECASE)
+        else:
             text = text.replace(prefix, token)
     return text
 
