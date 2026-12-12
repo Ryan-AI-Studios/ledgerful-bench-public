@@ -13,11 +13,11 @@ python -m bench validate output/reproduction/BUNDLE_ID
 
 Replace the binary placeholder with a path to your executable. The command uses the supplied path directly. Replace the bundle placeholder with the directory printed by the first command. Work repositories and output are created under `output/`. The validator checks the evidence files listed in `artifact-sha256.json`. The work repositories and configuration copy sit outside that manifest. For sharing, select only the manifest and the evidence files it lists, and review those files for local paths, secrets, and proprietary data. Work and copy repositories contain `.git/config` files that can retain absolute paths; they are not sanitized by the evidence writer and need separate review before sharing. The validator can check for the bundle’s current path, but cannot recover an earlier path after the bundle is moved.
 
-Reproduction uses an exclusive timestamp lock and rejects symlinked or junctioned output ancestors. With `--force`, it checks the existing bundle and keeps it in a sibling backup until the replacement completes; ordinary failures restore it. Other bundles and prior build directories are kept. An interrupted process or failed rollback may leave a lock or backup that requires operator inspection before removal.
+Reproduction uses an exclusive timestamp lock and rejects symlinked or junctioned output ancestors. With `--force`, it checks the existing bundle and keeps it in a sibling backup until the replacement completes. On Windows, rollback preserves an identified failed attempt in a sibling `.TIMESTAMP.failed-*` directory and restores the previous bundle only with a rename that refuses an occupied destination. When ownership or a no-replace rename cannot be established, the harness reports the paths for inspection and preserves the existing directory and backup. On POSIX, failed replacements require operator inspection before restoring a backup. Other bundles and prior build directories are kept. An interrupted process may leave a lock, a partial bundle, or a backup that requires operator inspection.
 
 ## Read the results
 
-A successful reproduction command exits 0 when it creates the bundle. Exit 2 indicates an input or execution error. The validator reports the measured verdict independently of the command that produced the bundle.
+A successful reproduction command exits 0 when it creates the bundle. Exit 2 indicates an input or execution error. A forced replacement can also exit 2 after producing evidence if its path checks or backup cleanup fail. Inspect the reported paths before using or removing those files. The validator reports the measured verdict independently of the command that produced the bundle.
 
 | Validator exit | Meaning |
 | --- | --- |
