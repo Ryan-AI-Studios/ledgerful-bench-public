@@ -271,3 +271,15 @@ def test_force_discards_backup_only_after_complete_result(tmp_path, monkeypatch)
         assert r._reproduce_owned(tmp_path / "bin", "0" * 64, False, True, {}, b"config", [], {}, stamp, lock) == 0
     assert (target / "artifact-sha256.json").read_text() == "complete"
     assert not (target.parent / ("." + stamp + ".backup")).exists()
+
+
+def test_reproduce_maps_invalid_nested_oracle_to_input_diagnostic(tmp_path, monkeypatch, capsys):
+    binary = tmp_path / "binary"
+    binary.write_bytes(b"dummy")
+    def invalid_oracle(*_args):
+        from bench.validate import oracle_differences
+        return oracle_differences({"aggregate": {}, "cases": []}, None, None, None,
+                                  {"fast": ["invalid"]})
+    monkeypatch.setattr(r, "_reproduce", invalid_oracle)
+    assert r.reproduce(binary) == 2
+    assert "invalid oracle shape" in capsys.readouterr().err

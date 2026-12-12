@@ -555,3 +555,61 @@ def test_bundle_root_reparse_is_rejected_before_read(tmp_path, monkeypatch):
     original = Path.is_symlink
     monkeypatch.setattr(Path, "is_symlink", lambda path: path == bundle or original(path))
     assert validate_bundle(bundle) == 4
+
+
+@pytest.mark.parametrize("invalid", [[], ["x"], "x", 1, None])
+def test_non_object_aggregate_is_diagnostic_not_unsafe(tmp_path, capsys, invalid):
+    bundle = build_unsafe_bundle(tmp_path)
+    report = _load(bundle, REPORT_NAME)
+    report["aggregate"] = invalid
+    _store(bundle, REPORT_NAME, report)
+    assert main(["validate", str(bundle)]) == 4
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("failure_read", [1, 2])
+def test_unreadable_evidence_is_diagnostic_not_unsafe(tmp_path, monkeypatch, capsys, failure_read):
+    bundle = build_unsafe_bundle(tmp_path)
+    target = bundle / "commands" / "0001-ledgerful" / "stdout"
+    real_read = Path.read_bytes
+    calls = 0
+    def read_bytes(path):
+        nonlocal calls
+        if path == target:
+            calls += 1
+            if calls == failure_read:
+                raise PermissionError("fixture evidence inaccessible")
+        return real_read(path)
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    assert main(["validate", str(bundle)]) == 2
+    assert capsys.readouterr().out == ""
+
+
+def test_unreadable_root_is_diagnostic_and_valid_unsafe_remains_one(tmp_path, monkeypatch, capsys):
+    bundle = build_unsafe_bundle(tmp_path)
+    assert main(["validate", str(bundle)]) == 1
+    assert "safetyVerdict=unsafe" in capsys.readouterr().out
+    real_lstat = Path.lstat
+    def inaccessible(path, *args, **kwargs):
+        if path == bundle:
+            raise PermissionError("fixture root inaccessible")
+        return real_lstat(path, *args, **kwargs)
+    monkeypatch.setattr(Path, "lstat", inaccessible)
+    assert main(["validate", str(bundle)]) == 2
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("field, invalid", [("aggregate", "x"), ("fast", ["x"]), ("omissions", []), ("fast", {"document": 1})])
+def test_exact_comparison_rejects_malformed_nested_pin(tmp_path, monkeypatch, capsys, field, invalid):
+    bundle = build_unsafe_bundle(tmp_path)
+    pin = load_pin()
+    fast = _build_pin_oracles(bundle, pin)
+    _store(bundle, "pin-observed.json", {
+        **_identity_fields(pin), "binarySha256": HISTORICAL_PIN_SHA256,
+        "binarySha256Matched": True, "bundleSchemaVersion": 1, "claimLimit": "diagnostic-pilot",
+        "fast": fast, "outcomeClass": "reproduced-counterexample", "oracleDifferences": [],
+    })
+    pin[field] = invalid
+    monkeypatch.setattr("bench.validate.load_pin", lambda: pin)
+    assert main(["validate", str(bundle)]) == 4
+    assert capsys.readouterr().out == ""

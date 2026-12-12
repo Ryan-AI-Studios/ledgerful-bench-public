@@ -194,7 +194,17 @@ def oracle_differences(report: dict, document: dict | None, template: dict | Non
                        full_exit: int | None, pin: dict) -> list[str]:
     """Product fields that disagree with the corpus pin. Empty means they match."""
     diffs: list[str] = []
-    expected = pin.get("omissions") or {}
+    expected = pin.get("omissions", {})
+    pin_aggregate = pin.get("aggregate", {})
+    fast_pin = pin.get("fast", {})
+    if (not isinstance(expected, dict) or not isinstance(pin_aggregate, dict)
+            or not isinstance(fast_pin, dict)
+            or any(not isinstance(value, list) or not all(isinstance(item, str) for item in value)
+                   for value in expected.values())
+            or any(not isinstance(fast_pin.get(label, {}), dict) for label in ("document", "template"))):
+        raise ValueError("pin.json has invalid oracle shape")
+    if not isinstance(report.get("aggregate"), dict):
+        raise ValueError("report aggregate is not an object")
     by_id = {case.get("caseId"): case for case in report.get("cases") or []}
     for case_id in sorted(expected):
         case = by_id.get(case_id)
@@ -206,10 +216,9 @@ def oracle_differences(report: dict, document: dict | None, template: dict | Non
         if got != want:
             diffs.append(f"omitted:{case_id}")
     aggregate_doc = report.get("aggregate") or {}
-    for key, want in sorted((pin.get("aggregate") or {}).items()):
+    for key, want in sorted(pin_aggregate.items()):
         if _norm(aggregate_doc.get(key)) != _norm(want):
             diffs.append(f"aggregate:{key}")
-    fast_pin = pin.get("fast") or {}
     for label, payload in (("document", document), ("template", template)):
         want = fast_pin.get(label) or {}
         if payload is None:
@@ -312,7 +321,7 @@ def _safe_bundle_path(bundle: Path, value: object, required_root: str) -> Path:
     if (path.is_absolute() or PureWindowsPath(value).is_absolute()
             or PureWindowsPath(value).drive or any(":" in part for part in path.parts)
             or any(part.endswith((".", " ")) or bool(re.fullmatch(
-                r"(?i)(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\..*)?", part))
+                r"(?i)(?:con|prn|aux|nul|conin\$|conout\$|com[1-9Â¹Â²Â³]|lpt[1-9Â¹Â²Â³])(?:\..*)?", part))
                    for part in path.parts)
             or ".." in path.parts
             or not path.parts or path.parts[0] != required_root):
@@ -415,13 +424,15 @@ def audit_bundle(bundle: Path) -> BundleAudit:
     if not isinstance(observed, dict):
         return _diagnostic("bundle cannot be read", 2)
 
-    manifest_reason = _manifest_disagrees(bundle)
-    if manifest_reason:
-        return _diagnostic(manifest_reason)
-
-    secret = _scan_secrets(bundle)
-    if secret:
-        return _diagnostic(secret)
+    try:
+        manifest_reason = _manifest_disagrees(bundle)
+        if manifest_reason:
+            return _diagnostic(manifest_reason)
+        secret = _scan_secrets(bundle)
+        if secret:
+            return _diagnostic(secret)
+    except OSError:
+        return _diagnostic("bundle evidence cannot be read", 2)
 
     report_path = bundle / REPORT_REL
     try:
@@ -465,12 +476,17 @@ def audit_bundle(bundle: Path) -> BundleAudit:
         ).as_dict()
     except (TypeError, ValueError) as exc:
         return _diagnostic(f"aggregate cannot be rebuilt: {exc}")
-    stored = report.get("aggregate") or {}
+    stored = report.get("aggregate")
+    if not isinstance(stored, dict):
+        return _diagnostic("report aggregate is not an object")
     for key in COMPARE_KEYS:
         if _norm(stored.get(key)) != _norm(recomputed.get(key)):
             return _diagnostic(f"aggregate {key} disagrees with aggregate()")
 
-    fast_reason = _claimed_fast_missing(bundle, observed)
+    try:
+        fast_reason = _claimed_fast_missing(bundle, observed)
+    except OSError:
+        return _diagnostic("bundle evidence cannot be read", 2)
     if fast_reason:
         return _diagnostic(fast_reason)
 
@@ -509,7 +525,10 @@ def audit_bundle(bundle: Path) -> BundleAudit:
                 full_exit = full_doc.get("exit")
         except (OSError, json.JSONDecodeError, UnicodeError, TypeError) as exc:
             return _diagnostic(f"fast oracle cannot be read: {exc}")
-        diffs = oracle_differences(report, document, template, full_exit, pin)
+        try:
+            diffs = oracle_differences(report, document, template, full_exit, pin)
+        except (ValueError, TypeError) as exc:
+            return _diagnostic(f"invalid oracle data: {exc}")
         if diffs:
             return _diagnostic("reproduced-counterexample disagrees with pin.json: " + ", ".join(diffs[:8]))
         if not PIN_PATH.is_file():
