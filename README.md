@@ -20,7 +20,7 @@ The Python regression suite exercises the harness and recorded nextest transcrip
 
 ## Report an issue
 
-Use the repository's Issues tab. Include the Ledgerful and cargo-nextest versions, candidate SHA-256, command, exit code, and a small sanitized example when available. Review local paths, environment details, and proprietary data before sharing a bundle or log.
+Use the repository's Issues tab. Include the Ledgerful and cargo-nextest versions, candidate SHA-256, command, exit code, and a small sanitized example when available. Share only the evidence files listed in `artifact-sha256.json` and the manifest after reviewing them for local paths, secrets, and proprietary data. Work copies and their `.git/config` files are outside the manifest and can contain absolute paths; do not share them without separate review.
 
 ## License and provenance
 

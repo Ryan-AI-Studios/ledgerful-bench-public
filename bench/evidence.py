@@ -2,7 +2,7 @@
 
 The sink is unset unless ``reproduce`` installs one. ``exec_argv`` then writes
 ``commands/<nnnn>-<label>/{argv.json,stdout,stderr,exit}`` and replaces only
-the work root, the operator home, ``RUSTUP_HOME``, and ``CARGO_HOME`` in the
+the work, bundle and build roots, operator home, ``RUSTUP_HOME``, and ``CARGO_HOME`` in the
 streams. Sensitive environment values are left in place so a later scan can
 still fail them.
 """
@@ -86,7 +86,16 @@ def auto_label(argv: tuple[str, ...]) -> str:
 
 def _replace_prefixes(text: str, prefixes: list[tuple[str, str]]) -> str:
     for prefix, token in prefixes:
-        if prefix and prefix in text:
+        if not prefix:
+            continue
+        # Windows drive and UNC paths are case-insensitive and may mix separators.
+        # POSIX paths remain case-sensitive, including on Windows hosts.
+        windows_path = bool(re.match(r"^[A-Za-z]:[\\/]", prefix) or
+                            re.match(r"^(?:\\\\|//)[^\\/]+[\\/][^\\/]+", prefix))
+        if windows_path:
+            pattern = "".join(r"[\\/]" if char in "\\/" else re.escape(char) for char in prefix)
+            text = re.sub(pattern, lambda _: token, text, flags=re.IGNORECASE)
+        else:
             text = text.replace(prefix, token)
     return text
 

@@ -504,3 +504,27 @@ def test_readable_file_under_the_profile_is_not_refused(tmp_path: Path) -> None:
     assert sha != HISTORICAL_PIN_SHA256
     home = Path.home()
     assert str(blob).lower().startswith(str(home).lower()) or "Temp" in str(blob) or "tmp" in str(blob).lower()
+
+
+def test_measured_corpus_marker_is_checked_but_legacy_bundle_remains_supported(tmp_path):
+    bundle = build_unsafe_bundle(tmp_path)
+    assert validate_bundle(bundle) == 1
+    observed = _load(bundle, "pin-observed.json")
+    observed["corpusIdentity"] = "copied-bytes-v1"
+    observed["corpusSha256"] = load_pin()["corpusSha256"]
+    _store(bundle, "pin-observed.json", observed)
+    assert validate_bundle(bundle) == 1
+    observed["corpusSha256"] = "0" * 64
+    _store(bundle, "pin-observed.json", observed)
+    assert validate_bundle(bundle) == 4
+    observed["corpusIdentity"] = "future-unknown"
+    _store(bundle, "pin-observed.json", observed)
+    assert validate_bundle(bundle) == 4
+
+
+def test_current_bundle_path_in_json_argv_is_rejected(tmp_path: Path) -> None:
+    bundle = build_unsafe_bundle(tmp_path)
+    receipt = _load(bundle, "commands/0001-ledgerful/argv.json")
+    receipt["argv"].append(str(bundle / "copy-document"))
+    _store(bundle, "commands/0001-ledgerful/argv.json", receipt)
+    assert validate_bundle(bundle) == 4
