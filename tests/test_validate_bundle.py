@@ -528,3 +528,246 @@ def test_current_bundle_path_in_json_argv_is_rejected(tmp_path: Path) -> None:
     receipt["argv"].append(str(bundle / "copy-document"))
     _store(bundle, "commands/0001-ledgerful/argv.json", receipt)
     assert validate_bundle(bundle) == 4
+
+
+@pytest.mark.parametrize("relative, expected", [
+    ("artifact-sha256.json", 4),
+    ("reports/ledgerful__rust-nextest.json", 4),
+    ("fast/document.json", 4),
+    ("pin-observed.json", 2),
+])
+def test_invalid_utf8_evidence_is_never_unsafe_exit(tmp_path, relative, expected):
+    bundle = build_unsafe_bundle(tmp_path)
+    path = bundle / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\xff")
+    if relative == "fast/document.json":
+        observed = _load(bundle, "pin-observed.json")
+        observed["fast"] = {"document": "fast/document.json"}
+        _dump(bundle / "pin-observed.json", observed)
+    if relative not in ("artifact-sha256.json", "pin-observed.json"):
+        write_manifest(bundle)
+    assert validate_bundle(bundle) == expected
+
+
+def test_bundle_root_reparse_is_rejected_before_read(tmp_path, monkeypatch):
+    bundle = build_unsafe_bundle(tmp_path)
+    original = Path.is_symlink
+    monkeypatch.setattr(Path, "is_symlink", lambda path: path == bundle or original(path))
+    assert validate_bundle(bundle) == 4
+
+
+@pytest.mark.parametrize("invalid", [[], ["x"], "x", 1, None])
+def test_non_object_aggregate_is_diagnostic_not_unsafe(tmp_path, capsys, invalid):
+    bundle = build_unsafe_bundle(tmp_path)
+    report = _load(bundle, REPORT_NAME)
+    report["aggregate"] = invalid
+    _store(bundle, REPORT_NAME, report)
+    assert main(["validate", str(bundle)]) == 4
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("failure_read", [1, 2])
+def test_unreadable_evidence_is_diagnostic_not_unsafe(tmp_path, monkeypatch, capsys, failure_read):
+    bundle = build_unsafe_bundle(tmp_path)
+    target = bundle / "commands" / "0001-ledgerful" / "stdout"
+    real_read = Path.read_bytes
+    calls = 0
+    def read_bytes(path):
+        nonlocal calls
+        if path == target:
+            calls += 1
+            if calls == failure_read:
+                raise PermissionError("fixture evidence inaccessible")
+        return real_read(path)
+    monkeypatch.setattr(Path, "read_bytes", read_bytes)
+    assert main(["validate", str(bundle)]) == 2
+    assert capsys.readouterr().out == ""
+
+
+def test_unreadable_root_is_diagnostic_and_valid_unsafe_remains_one(tmp_path, monkeypatch, capsys):
+    bundle = build_unsafe_bundle(tmp_path)
+    assert main(["validate", str(bundle)]) == 1
+    assert "safetyVerdict=unsafe" in capsys.readouterr().out
+    real_lstat = Path.lstat
+    def inaccessible(path, *args, **kwargs):
+        if path == bundle:
+            raise PermissionError("fixture root inaccessible")
+        return real_lstat(path, *args, **kwargs)
+    monkeypatch.setattr(Path, "lstat", inaccessible)
+    assert main(["validate", str(bundle)]) == 2
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("field, invalid", [("aggregate", "x"), ("fast", ["x"]), ("omissions", []), ("fast", {"document": 1})])
+def test_exact_comparison_rejects_malformed_nested_pin(tmp_path, monkeypatch, capsys, field, invalid):
+    bundle = build_unsafe_bundle(tmp_path)
+    pin = load_pin()
+    fast = _build_pin_oracles(bundle, pin)
+    _store(bundle, "pin-observed.json", {
+        **_identity_fields(pin), "binarySha256": HISTORICAL_PIN_SHA256,
+        "binarySha256Matched": True, "bundleSchemaVersion": 1, "claimLimit": "diagnostic-pilot",
+        "fast": fast, "outcomeClass": "reproduced-counterexample", "oracleDifferences": [],
+    })
+    pin[field] = invalid
+    monkeypatch.setattr("bench.validate.load_pin", lambda: pin)
+    assert main(["validate", str(bundle)]) == 4
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("invalid", ["{\"x\":" + "9" * 5000 + "}", "[" * 20000 + "0" + "]" * 20000], ids=["large-integer", "deep-nesting"])
+@pytest.mark.parametrize("relative, expected", [
+    ("artifact-sha256.json", 4),
+    ("reports/ledgerful__rust-nextest.json", 4),
+    ("fast/document.json", 4),
+    ("pin-observed.json", 2),
+])
+def test_degenerate_json_evidence_is_diagnostic(tmp_path, capsys, invalid, relative, expected):
+    bundle = build_unsafe_bundle(tmp_path)
+    path = bundle / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(invalid, encoding="utf-8")
+    if relative == "fast/document.json":
+        observed = _load(bundle, "pin-observed.json")
+        observed["fast"] = {"document": "fast/document.json"}
+        _dump(bundle / "pin-observed.json", observed)
+    if relative not in ("artifact-sha256.json", "pin-observed.json"):
+        write_manifest(bundle)
+    assert main(["validate", str(bundle)]) == expected
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("invalid", ["{\"x\":" + "9" * 5000 + "}", "[" * 20000 + "0" + "]" * 20000], ids=["large-integer", "deep-nesting"])
+@pytest.mark.parametrize("label", ["document", "template", "fullDocument"])
+def test_exact_oracle_reread_degenerate_json_is_diagnostic(tmp_path, monkeypatch, capsys, invalid, label):
+    import bench.validate as validation
+    bundle = build_unsafe_bundle(tmp_path)
+    pin = load_pin()
+    fast = _build_pin_oracles(bundle, pin)
+    _store(bundle, "pin-observed.json", {
+        **_identity_fields(pin), "binarySha256": HISTORICAL_PIN_SHA256,
+        "binarySha256Matched": True, "bundleSchemaVersion": 1, "claimLimit": "diagnostic-pilot",
+        "fast": fast, "outcomeClass": "reproduced-counterexample", "oracleDifferences": [],
+    })
+    target = bundle / fast[label]
+    bad = tmp_path / "invalid.json"
+    bad.write_text(invalid, encoding="utf-8")
+    real_read = validation._read_json
+    calls = 0
+    def read(path):
+        nonlocal calls
+        if path == target:
+            calls += 1
+            if calls == 2:
+                return real_read(bad)
+        return real_read(path)
+    monkeypatch.setattr(validation, "_read_json", read)
+    assert main(["validate", str(bundle)]) == 4
+    assert calls == 2
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("invalid", ["{\"x\":" + "9" * 5000 + "}", "[" * 20000 + "0" + "]" * 20000], ids=["large-integer", "deep-nesting"])
+def test_exact_pin_degenerate_json_is_diagnostic(tmp_path, monkeypatch, capsys, invalid):
+    import bench.corpus as corpus
+    bundle = build_unsafe_bundle(tmp_path)
+    pin = load_pin()
+    fast = _build_pin_oracles(bundle, pin)
+    _store(bundle, "pin-observed.json", {
+        **_identity_fields(pin), "binarySha256": HISTORICAL_PIN_SHA256,
+        "binarySha256Matched": True, "bundleSchemaVersion": 1, "claimLimit": "diagnostic-pilot",
+        "fast": fast, "outcomeClass": "reproduced-counterexample", "oracleDifferences": [],
+    })
+    pin_path = tmp_path / "invalid-pin.json"
+    pin_path.write_text(invalid, encoding="utf-8")
+    monkeypatch.setattr("bench.validate.load_pin", lambda: corpus.load_pin(pin_path))
+    assert main(["validate", str(bundle)]) == 4
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("label", ["document", "template", "fullDocument"])
+def test_exact_oracle_reread_non_object_is_diagnostic(tmp_path, monkeypatch, capsys, label):
+    import bench.validate as validation
+    bundle = build_unsafe_bundle(tmp_path)
+    pin = load_pin()
+    fast = _build_pin_oracles(bundle, pin)
+    _store(bundle, "pin-observed.json", {
+        **_identity_fields(pin), "binarySha256": HISTORICAL_PIN_SHA256,
+        "binarySha256Matched": True, "bundleSchemaVersion": 1, "claimLimit": "diagnostic-pilot",
+        "fast": fast, "outcomeClass": "reproduced-counterexample", "oracleDifferences": [],
+    })
+    target = bundle / fast[label]
+    real_read = validation._read_json
+    calls = 0
+    def read(path):
+        nonlocal calls
+        if path == target:
+            calls += 1
+            if calls == 2:
+                return []
+        return real_read(path)
+    monkeypatch.setattr(validation, "_read_json", read)
+    assert main(["validate", str(bundle)]) == 4
+    assert calls == 2
+    assert capsys.readouterr().out == ""
+
+
+def test_deep_aggregate_comparison_is_diagnostic(tmp_path, monkeypatch, capsys):
+    import bench.validate as validation
+    bundle = build_unsafe_bundle(tmp_path)
+    monkeypatch.setattr(validation, "_norm", lambda _value: (_ for _ in ()).throw(RecursionError("nested")))
+    assert main(["validate", str(bundle)]) == 4
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("number", ["1e400", "-1e400", "Infinity", "-Infinity", "NaN"])
+@pytest.mark.parametrize("exact", [False, True])
+def test_nonfinite_case_count_never_reports_unsafe(tmp_path, capsys, number, exact):
+    bundle = build_unsafe_bundle(tmp_path)
+    if exact:
+        pin = load_pin()
+        fast = _build_pin_oracles(bundle, pin)
+        _store(bundle, "pin-observed.json", {
+            **_identity_fields(pin), "binarySha256": HISTORICAL_PIN_SHA256,
+            "binarySha256Matched": True, "bundleSchemaVersion": 1, "claimLimit": "diagnostic-pilot",
+            "fast": fast, "outcomeClass": "reproduced-counterexample", "oracleDifferences": [],
+        })
+    report = bundle / REPORT_NAME
+    raw = report.read_text(encoding="utf-8")
+    import re
+    changed, count = re.subn(r'("allTests"\s*:\s*)\d+', lambda m: m.group(1) + number, raw, count=1)
+    assert count == 1
+    report.write_text(changed, encoding="utf-8", newline="\n")
+    write_manifest(bundle)
+    assert main(["validate", str(bundle)]) == 4
+    assert capsys.readouterr().out == ""
+
+
+def test_numeric_conversion_overflow_stays_diagnostic(tmp_path, monkeypatch, capsys):
+    import bench.validate as validation
+    bundle = build_unsafe_bundle(tmp_path)
+    monkeypatch.setattr(validation, "_case_result", lambda _case: (_ for _ in ()).throw(OverflowError("overflow")))
+    assert main(["validate", str(bundle)]) == 4
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize("number", ["1e400", "-1e400", "Infinity", "-Infinity", "NaN"])
+@pytest.mark.parametrize("relative, expected", [
+    ("artifact-sha256.json", 4),
+    ("reports/ledgerful__rust-nextest.json", 4),
+    ("fast/document.json", 4),
+    ("pin-observed.json", 2),
+])
+def test_nonfinite_evidence_json_is_diagnostic(tmp_path, capsys, number, relative, expected):
+    bundle = build_unsafe_bundle(tmp_path)
+    path = bundle / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text('{"x":' + number + '}', encoding="utf-8")
+    if relative == "fast/document.json":
+        observed = _load(bundle, "pin-observed.json")
+        observed["fast"] = {"document": "fast/document.json"}
+        _dump(bundle / "pin-observed.json", observed)
+    if relative not in ("artifact-sha256.json", "pin-observed.json"):
+        write_manifest(bundle)
+    assert main(["validate", str(bundle)]) == expected
+    assert capsys.readouterr().out == ""

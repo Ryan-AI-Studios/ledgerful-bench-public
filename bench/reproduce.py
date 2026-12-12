@@ -9,11 +9,13 @@ A missing file is exit 2. The command does not search PATH.
 from __future__ import annotations
 
 import hashlib
-import json
 import os
+import re
 import shutil
 import sys
 import time
+import tempfile
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -39,6 +41,7 @@ from .evidence import (
     write_json,
     write_manifest,
 )
+from .jsonio import read_json
 from .execution import exec_argv
 from .runner import (
     CaseError,
@@ -292,8 +295,68 @@ def _store_report(bundle: Path, report: dict, sink: EvidenceSink) -> dict:
     return stored
 
 
+def _is_reparse(path: Path) -> bool:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return path.is_symlink() or bool(getattr(info, "st_file_attributes", 0) & 0x400)
+
+
+def _check_output_path(root: Path, path: Path) -> None:
+    """Refuse a redirected output ancestor or a path outside the checkout."""
+    base = root.resolve(strict=True)
+    relative = path.relative_to(root)
+    current = root
+    for part in relative.parts:
+        current = current / part
+        if _is_reparse(current):
+            raise CaseError("output path contains a symlink or junction")
+    if not path.resolve().is_relative_to(base):
+        raise CaseError("output path escapes the checkout")
+
+
+def _check_removal_tree(root: Path, target: Path, *, backup: bool = False) -> None:
+    parent = root / "output" / "reproduction"
+    pattern = r"\.\d{8}T\d{6}Z\.backup" if backup else r"\d{8}T\d{6}Z"
+    if (not re.fullmatch(pattern, target.name)
+            or target.parent != parent):
+        raise CaseError("bundle is not a direct timestamp child")
+    _check_output_path(root, target)
+    if target.resolve() != parent.resolve() / target.name:
+        raise CaseError("bundle resolved outside its expected location")
+    if not target.is_dir():
+        raise CaseError("existing bundle is not a directory")
+    def fail_walk(error: OSError) -> None:
+        raise error
+
+    for directory, dirs, files in os.walk(target, followlinks=False, onerror=fail_walk):
+        for name in dirs + files:
+            if _is_reparse(Path(directory) / name):
+                raise CaseError("existing bundle contains a symlink or junction")
+
+
+@contextmanager
+def _stamp_lock(root: Path, stamp: str):
+    parent = root / "output" / "reproduction"
+    _check_output_path(root, parent)
+    parent.mkdir(parents=True, exist_ok=True)
+    _check_output_path(root, parent)
+    lock = parent / ("." + stamp + ".lock")
+    try:
+        lock.mkdir()
+    except FileExistsError as exc:
+        raise CaseError("another reproduction owns this timestamp") from exc
+    try:
+        yield lock
+    finally:
+        lock.rmdir()
+
+
 def _reproduce(binary: Path, digest: str, matched: bool, force: bool) -> int:
     pin = load_pin()
+    if not isinstance(pin, dict):
+        raise CaseError("pin.json must contain an object")
     observed_corpus = corpus_sha256()
     if observed_corpus != pin.get("corpusSha256"):
         print("ERROR: committed corpus hash drifted", file=sys.stderr)
@@ -303,28 +366,82 @@ def _reproduce(binary: Path, digest: str, matched: bool, force: bool) -> int:
     if hashlib.sha256(config_bytes).hexdigest() != CONFIG_SHA256:
         print("ERROR: committed default-config.toml hash drifted", file=sys.stderr)
         return 2
-    cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))
+    cases = read_json(CASES_PATH)
     if not isinstance(cases, list):
         print("ERROR: cases file must be a JSON array", file=sys.stderr)
         return 2
+    if (not all(isinstance(case, dict) and isinstance(case.get("id"), str) for case in cases)
+            or len({case["id"] for case in cases}) != len(cases)):
+        raise CaseError("cases must have unique string IDs")
     by_id = {case["id"]: case for case in cases}
+    if not {"referenced-document", "referenced-template"} <= by_id.keys():
+        raise CaseError("cases missing required document or template ID")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     bundle = REPO_ROOT / "output" / "reproduction" / stamp
     if any(part.lower() == "results" for part in bundle.parts):
         print(f"ERROR: refusing to write into a results directory: {bundle}", file=sys.stderr)
         return 2
-    if bundle.exists():
+    with _stamp_lock(REPO_ROOT, stamp) as lock:
+        return _reproduce_owned(binary, digest, matched, force, pin, config_bytes, cases, by_id, stamp, lock)
+
+
+def _reproduce_owned(binary, digest, matched, force, pin, config_bytes, cases, by_id, stamp, lock):
+    bundle = REPO_ROOT / "output" / "reproduction" / stamp
+    if any(part.lower() == "results" for part in bundle.parts):
+        print(f"ERROR: refusing to write into a results directory: {bundle}", file=sys.stderr)
+        return 2
+    parent = REPO_ROOT / "output" / "reproduction"
+    build_parent = REPO_ROOT / "output" / "build"
+    if (not re.fullmatch(r"\d{8}T\d{6}Z", stamp)
+            or bundle.parent != parent or lock != parent / ("." + stamp + ".lock")
+            or not lock.is_dir() or _is_reparse(lock)):
+        raise CaseError("bundle ownership is invalid")
+    _check_output_path(REPO_ROOT, bundle)
+    _check_output_path(REPO_ROOT, build_parent)
+    if (bundle.resolve() != parent.resolve() / stamp
+            or build_parent.resolve() != REPO_ROOT.resolve() / "output" / "build"
+            or bundle.resolve() == build_parent.resolve()
+            or bundle.resolve() in build_parent.resolve().parents):
+        raise CaseError("bundle or build directory is redirected")
+    backup = parent / ("." + stamp + ".backup")
+    _check_output_path(REPO_ROOT, backup)
+    if backup.exists() or _is_reparse(backup):
+        raise CaseError("a previous bundle backup requires operator inspection")
+    had_previous = bundle.exists()
+    if had_previous:
         if not force:
             print(f"ERROR: {bundle} already exists (pass --force to replace it)", file=sys.stderr)
             return 2
-        shutil.rmtree(bundle)
+        _check_removal_tree(REPO_ROOT, bundle)
+        bundle.rename(backup)
+    def restore_previous():
+        if had_previous:
+            if bundle.exists():
+                _check_removal_tree(REPO_ROOT, bundle)
+                shutil.rmtree(bundle)
+            backup.rename(bundle)
+
+    try:
+        result = _populate_bundle(binary, digest, matched, pin, config_bytes, cases, by_id, stamp, bundle, build_parent)
+    except BaseException:
+        restore_previous()
+        raise
+    if result != 0:
+        restore_previous()
+        return result
+    if had_previous:
+        _check_removal_tree(REPO_ROOT, backup, backup=True)
+        shutil.rmtree(backup)
+    return result
+
+
+def _populate_bundle(binary, digest, matched, pin, config_bytes, cases, by_id, stamp, bundle, build_parent):
+    bundle.mkdir()
     work = bundle / "work"
-    work.mkdir(parents=True)
-    build_dir = REPO_ROOT / "output" / "build" / stamp
-    if bundle.resolve() == build_dir.resolve() or bundle.resolve() in build_dir.resolve().parents:
-        print(f"ERROR: build directory must not sit inside the bundle: {build_dir}", file=sys.stderr)
-        return 2
-    build_dir.mkdir(parents=True)
+    work.mkdir()
+    build_parent.mkdir(parents=True, exist_ok=True)
+    _check_output_path(REPO_ROOT, build_parent)
+    build_dir = Path(tempfile.mkdtemp(prefix=stamp + "-", dir=build_parent))
     config_path = bundle / "default-config.toml"
     config_path.write_bytes(config_bytes)
     observed_corpus = _copy_corpus(work, config_path.read_bytes())
@@ -443,6 +560,6 @@ def reproduce(binary: Path, force: bool = False) -> int:
     except EvidenceTimeout as exc:
         print(f"ERROR: stopped at 60 minutes; last command {exc.label}", file=sys.stderr)
         return 2
-    except (CaseError, RepositoryLeftModified) as exc:
+    except (CaseError, RepositoryLeftModified, OSError, ValueError, KeyError, TypeError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 2

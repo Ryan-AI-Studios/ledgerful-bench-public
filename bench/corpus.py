@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import hashlib
-import json
 from pathlib import Path
+
+from .jsonio import read_json
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CORPUS_ROOT = REPO_ROOT / "corpus" / "rust-service"
@@ -32,4 +33,4 @@ def corpus_sha256(root: Path | None = None) -> str:
 
 
 def load_pin(path: Path | None = None) -> dict:
-    return json.loads((PIN_PATH if path is None else path).read_text(encoding="utf-8"))
+    return read_json(PIN_PATH if path is None else path)

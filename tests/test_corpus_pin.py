@@ -96,7 +96,7 @@ def test_copy_drift_stops_before_any_command(tmp_path, monkeypatch, capsys):
     config = b"fixture config"
     (source / "default-config.toml").write_bytes(config)
     cases = tmp_path / "cases.json"
-    cases.write_text("[]", encoding="utf-8")
+    cases.write_text('[ {"id": "referenced-document"}, {"id": "referenced-template"} ]', encoding="utf-8")
     monkeypatch.setattr(reproduction, "REPO_ROOT", tmp_path)
     monkeypatch.setattr(reproduction, "CORPUS_ROOT", source)
     monkeypatch.setattr(reproduction, "CASES_PATH", cases)
