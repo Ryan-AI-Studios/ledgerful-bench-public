@@ -316,9 +316,10 @@ def _check_output_path(root: Path, path: Path) -> None:
         raise CaseError("output path escapes the checkout")
 
 
-def _check_removal_tree(root: Path, target: Path) -> None:
+def _check_removal_tree(root: Path, target: Path, *, backup: bool = False) -> None:
     parent = root / "output" / "reproduction"
-    if (not re.fullmatch(r"\d{8}T\d{6}Z", target.name)
+    pattern = r"\.\d{8}T\d{6}Z\.backup" if backup else r"\d{8}T\d{6}Z"
+    if (not re.fullmatch(pattern, target.name)
             or target.parent != parent):
         raise CaseError("bundle is not a direct timestamp child")
     _check_output_path(root, target)
@@ -326,7 +327,10 @@ def _check_removal_tree(root: Path, target: Path) -> None:
         raise CaseError("bundle resolved outside its expected location")
     if not target.is_dir():
         raise CaseError("existing bundle is not a directory")
-    for directory, dirs, files in os.walk(target, followlinks=False):
+    def fail_walk(error: OSError) -> None:
+        raise error
+
+    for directory, dirs, files in os.walk(target, followlinks=False, onerror=fail_walk):
         for name in dirs + files:
             if _is_reparse(Path(directory) / name):
                 raise CaseError("existing bundle contains a symlink or junction")
@@ -399,12 +403,39 @@ def _reproduce_owned(binary, digest, matched, force, pin, config_bytes, cases, b
             or bundle.resolve() == build_parent.resolve()
             or bundle.resolve() in build_parent.resolve().parents):
         raise CaseError("bundle or build directory is redirected")
-    if bundle.exists():
+    backup = parent / ("." + stamp + ".backup")
+    _check_output_path(REPO_ROOT, backup)
+    if backup.exists() or _is_reparse(backup):
+        raise CaseError("a previous bundle backup requires operator inspection")
+    had_previous = bundle.exists()
+    if had_previous:
         if not force:
             print(f"ERROR: {bundle} already exists (pass --force to replace it)", file=sys.stderr)
             return 2
         _check_removal_tree(REPO_ROOT, bundle)
-        shutil.rmtree(bundle)
+        bundle.rename(backup)
+    def restore_previous():
+        if had_previous:
+            if bundle.exists():
+                _check_removal_tree(REPO_ROOT, bundle)
+                shutil.rmtree(bundle)
+            backup.rename(bundle)
+
+    try:
+        result = _populate_bundle(binary, digest, matched, pin, config_bytes, cases, by_id, stamp, bundle, build_parent)
+    except BaseException:
+        restore_previous()
+        raise
+    if result != 0:
+        restore_previous()
+        return result
+    if had_previous:
+        _check_removal_tree(REPO_ROOT, backup, backup=True)
+        shutil.rmtree(backup)
+    return result
+
+
+def _populate_bundle(binary, digest, matched, pin, config_bytes, cases, by_id, stamp, bundle, build_parent):
     bundle.mkdir()
     work = bundle / "work"
     work.mkdir()

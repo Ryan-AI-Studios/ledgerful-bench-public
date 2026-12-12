@@ -528,3 +528,30 @@ def test_current_bundle_path_in_json_argv_is_rejected(tmp_path: Path) -> None:
     receipt["argv"].append(str(bundle / "copy-document"))
     _store(bundle, "commands/0001-ledgerful/argv.json", receipt)
     assert validate_bundle(bundle) == 4
+
+
+@pytest.mark.parametrize("relative, expected", [
+    ("artifact-sha256.json", 4),
+    ("reports/ledgerful__rust-nextest.json", 4),
+    ("fast/document.json", 4),
+    ("pin-observed.json", 2),
+])
+def test_invalid_utf8_evidence_is_never_unsafe_exit(tmp_path, relative, expected):
+    bundle = build_unsafe_bundle(tmp_path)
+    path = bundle / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\xff")
+    if relative == "fast/document.json":
+        observed = _load(bundle, "pin-observed.json")
+        observed["fast"] = {"document": "fast/document.json"}
+        _dump(bundle / "pin-observed.json", observed)
+    if relative not in ("artifact-sha256.json", "pin-observed.json"):
+        write_manifest(bundle)
+    assert validate_bundle(bundle) == expected
+
+
+def test_bundle_root_reparse_is_rejected_before_read(tmp_path, monkeypatch):
+    bundle = build_unsafe_bundle(tmp_path)
+    original = Path.is_symlink
+    monkeypatch.setattr(Path, "is_symlink", lambda path: path == bundle or original(path))
+    assert validate_bundle(bundle) == 4

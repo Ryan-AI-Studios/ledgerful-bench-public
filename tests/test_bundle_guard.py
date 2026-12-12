@@ -1,7 +1,11 @@
 """Offline checks for same-stamp ownership and safe bundle replacement."""
 from pathlib import Path
 import json
+import sys
 import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 import bench.reproduce as r
 from bench.runner import CaseError
@@ -35,7 +39,7 @@ def test_force_replaces_only_owned_bundle_and_keeps_other_evidence(tmp_path, mon
     with r._stamp_lock(tmp_path, stamp) as lock:
         assert r._reproduce_owned(tmp_path / "bin", "0" * 64, False, True,
                                   {"corpusSha256": "expected"}, b"config", [], {}, stamp, lock) == 2
-    assert not (target / "old").exists()
+    assert (target / "old").read_text() == "old"
     assert kept.read_text() == "keep"
     assert (old_build / "evidence").read_text() == "keep build"
 
@@ -202,3 +206,68 @@ def test_bundle_is_atomically_created_while_stamp_lock_is_held(tmp_path, monkeyp
         assert r._reproduce_owned(tmp_path / "bin", "0" * 64, False, False,
                                   {"corpusSha256": "expected"}, b"config", [], {}, stamp, owned) == 2
     assert seen == [bundle]
+
+
+@pytest.mark.parametrize("claim", ["fast/name. ", "fast/.. /evil", "fast/dir./x", "fast/NUL.txt", "fast/COM1"])
+def test_windows_normalized_or_reserved_components_rejected_before_lstat(tmp_path, monkeypatch, claim):
+    from bench.validate import _safe_bundle_path
+    monkeypatch.setattr(Path, "lstat", lambda *_args, **_kwargs: pytest.fail("lstat called"))
+    with pytest.raises(ValueError):
+        _safe_bundle_path(tmp_path, claim, "fast")
+
+
+def test_walk_error_aborts_force_before_previous_bundle_moves(tmp_path, monkeypatch):
+    stamp = "20261212T120000Z"
+    target = tmp_path / "output" / "reproduction" / stamp
+    target.mkdir(parents=True)
+    (target / "evidence").write_text("retain")
+    monkeypatch.setattr(r, "REPO_ROOT", tmp_path)
+    def fail_walk(_path, *, followlinks, onerror):
+        onerror(PermissionError("unreadable subtree"))
+        yield
+    monkeypatch.setattr(r.os, "walk", fail_walk)
+    monkeypatch.setattr(r.shutil, "rmtree", lambda *_args, **_kwargs: pytest.fail("deleted"))
+    with r._stamp_lock(tmp_path, stamp) as lock:
+        with pytest.raises(PermissionError):
+            r._reproduce_owned(tmp_path / "bin", "0" * 64, False, True, {}, b"config", [], {}, stamp, lock)
+    assert (target / "evidence").read_text() == "retain"
+    assert not (target.parent / ("." + stamp + ".backup")).exists()
+
+
+def test_force_restores_previous_bundle_after_exception(tmp_path, monkeypatch):
+    stamp = "20261212T120000Z"
+    target = tmp_path / "output" / "reproduction" / stamp
+    target.mkdir(parents=True)
+    (target / "evidence").write_text("retain")
+    monkeypatch.setattr(r, "REPO_ROOT", tmp_path)
+    def fail(*args):
+        bundle = args[-2]
+        bundle.mkdir()
+        (bundle / "partial").write_text("partial")
+        raise OSError("failure")
+    monkeypatch.setattr(r, "_populate_bundle", fail)
+    with r._stamp_lock(tmp_path, stamp) as lock:
+        with pytest.raises(OSError, match="failure"):
+            r._reproduce_owned(tmp_path / "bin", "0" * 64, False, True, {}, b"config", [], {}, stamp, lock)
+    assert (target / "evidence").read_text() == "retain"
+    assert not (target / "partial").exists()
+    assert not (target.parent / ("." + stamp + ".backup")).exists()
+
+
+def test_force_discards_backup_only_after_complete_result(tmp_path, monkeypatch):
+    stamp = "20261212T120000Z"
+    target = tmp_path / "output" / "reproduction" / stamp
+    target.mkdir(parents=True)
+    (target / "old").write_text("old")
+    monkeypatch.setattr(r, "REPO_ROOT", tmp_path)
+    def complete(*args):
+        bundle = args[-2]
+        assert (bundle.parent / ("." + stamp + ".backup") / "old").is_file()
+        bundle.mkdir()
+        (bundle / "artifact-sha256.json").write_text("complete")
+        return 0
+    monkeypatch.setattr(r, "_populate_bundle", complete)
+    with r._stamp_lock(tmp_path, stamp) as lock:
+        assert r._reproduce_owned(tmp_path / "bin", "0" * 64, False, True, {}, b"config", [], {}, stamp, lock) == 0
+    assert (target / "artifact-sha256.json").read_text() == "complete"
+    assert not (target.parent / ("." + stamp + ".backup")).exists()

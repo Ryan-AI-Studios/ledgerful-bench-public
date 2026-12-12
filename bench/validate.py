@@ -294,7 +294,7 @@ def _manifest_disagrees(bundle: Path) -> str | None:
         return "artifact-sha256.json is missing"
     try:
         stored = _read_json(manifest_path)
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, json.JSONDecodeError, UnicodeError) as exc:
         return f"artifact-sha256.json cannot be read: {exc}"
     rows = stored.get("files") if isinstance(stored, dict) else None
     if not isinstance(rows, list):
@@ -311,6 +311,9 @@ def _safe_bundle_path(bundle: Path, value: object, required_root: str) -> Path:
     path = PurePosixPath(value)
     if (path.is_absolute() or PureWindowsPath(value).is_absolute()
             or PureWindowsPath(value).drive or any(":" in part for part in path.parts)
+            or any(part.endswith((".", " ")) or bool(re.fullmatch(
+                r"(?i)(?:con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³])(?:\..*)?", part))
+                   for part in path.parts)
             or ".." in path.parts
             or not path.parts or path.parts[0] != required_root):
         raise ValueError("receipt path escapes its evidence directory")
@@ -347,7 +350,7 @@ def _claimed_fast_missing(bundle: Path, observed: dict) -> str | None:
             return f"fast receipt {rel} is missing"
         try:
             payload = _read_json(path)
-        except (OSError, json.JSONDecodeError):
+        except (OSError, json.JSONDecodeError, UnicodeError):
             return f"fast receipt {rel} cannot be read"
         if not isinstance(payload, dict) or not isinstance(payload.get("receipts", []), list):
             return "fast receipt has invalid receipts"
@@ -381,7 +384,13 @@ def validate_bundle(bundle: Path) -> int:
 def audit_bundle(bundle: Path) -> BundleAudit:
     """Return the audit exit code and a summary only for validated product results."""
     bundle = Path(bundle)
-    if not bundle.is_dir():
+    try:
+        stat = bundle.lstat()
+        if bundle.is_symlink() or getattr(stat, "st_file_attributes", 0) & 0x400:
+            return _diagnostic("bundle root is a symlink or junction")
+        if not bundle.is_dir():
+            return _diagnostic("bundle cannot be read", 2)
+    except OSError:
         return _diagnostic("bundle cannot be read", 2)
     try:
         pending = [bundle / name for name in
@@ -417,7 +426,7 @@ def audit_bundle(bundle: Path) -> BundleAudit:
     report_path = bundle / REPORT_REL
     try:
         report = _read_json(report_path)
-    except (OSError, json.JSONDecodeError) as exc:
+    except (OSError, json.JSONDecodeError, UnicodeError) as exc:
         return _diagnostic(f"ledgerful report cannot be read: {exc}")
     if not isinstance(report, dict):
         return _diagnostic("ledgerful report is not an object")
@@ -498,7 +507,7 @@ def audit_bundle(bundle: Path) -> BundleAudit:
             if fast_map.get("fullDocument"):
                 full_doc = _read_json(bundle / fast_map["fullDocument"])
                 full_exit = full_doc.get("exit")
-        except (OSError, json.JSONDecodeError, TypeError) as exc:
+        except (OSError, json.JSONDecodeError, UnicodeError, TypeError) as exc:
             return _diagnostic(f"fast oracle cannot be read: {exc}")
         diffs = oracle_differences(report, document, template, full_exit, pin)
         if diffs:
