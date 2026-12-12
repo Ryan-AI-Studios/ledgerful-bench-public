@@ -12,7 +12,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .corpus import PIN_PATH, load_pin
 from .evidence import _replace_prefixes, env_name_is_sensitive, is_evidence_path, manifest_rows
@@ -304,6 +304,31 @@ def _manifest_disagrees(bundle: Path) -> str | None:
     return None
 
 
+def _safe_bundle_path(bundle: Path, value: object, required_root: str) -> Path:
+    """Accept only relative evidence paths with no redirected components."""
+    if not isinstance(value, str) or not value or "\\" in value:
+        raise ValueError("invalid receipt path")
+    path = PurePosixPath(value)
+    if (path.is_absolute() or PureWindowsPath(value).is_absolute()
+            or PureWindowsPath(value).drive or any(":" in part for part in path.parts)
+            or ".." in path.parts
+            or not path.parts or path.parts[0] != required_root):
+        raise ValueError("receipt path escapes its evidence directory")
+    root = bundle.resolve(strict=True)
+    current = root
+    for part in path.parts:
+        current = current / part
+        try:
+            stat = current.lstat()
+        except FileNotFoundError:
+            continue
+        if current.is_symlink() or getattr(stat, "st_file_attributes", 0) & 0x400:
+            raise ValueError("receipt path contains a symlink or junction")
+    if not current.resolve().is_relative_to(root):
+        raise ValueError("receipt path escapes bundle")
+    return current
+
+
 def _claimed_fast_missing(bundle: Path, observed: dict) -> str | None:
     fast = observed.get("fast")
     if fast is None:
@@ -314,15 +339,23 @@ def _claimed_fast_missing(bundle: Path, observed: dict) -> str | None:
         rel = fast[name]
         if not isinstance(rel, str):
             return f"fast claim {name} is not a path"
-        path = bundle / rel
+        try:
+            path = _safe_bundle_path(bundle, rel, "fast")
+        except (OSError, ValueError):
+            return "invalid fast receipt path"
         if not path.is_file():
             return f"fast receipt {rel} is missing"
         try:
             payload = _read_json(path)
         except (OSError, json.JSONDecodeError):
             return f"fast receipt {rel} cannot be read"
+        if not isinstance(payload, dict) or not isinstance(payload.get("receipts", []), list):
+            return "fast receipt has invalid receipts"
         for receipt in payload.get("receipts") or []:
-            receipt_path = bundle / str(receipt)
+            try:
+                receipt_path = _safe_bundle_path(bundle, receipt, "commands")
+            except (OSError, ValueError):
+                return "invalid fast receipt directory"
             if not receipt_path.is_dir():
                 return f"fast receipt directory {receipt} is missing"
             files = [item for item in receipt_path.rglob("*") if item.is_file()]
@@ -330,7 +363,11 @@ def _claimed_fast_missing(bundle: Path, observed: dict) -> str | None:
                 return f"fast receipt directory {receipt} is empty"
             listed = {row["path"] for row in manifest_rows(bundle)}
             for item in files:
-                relative = item.relative_to(bundle).as_posix()
+                try:
+                    relative = item.relative_to(bundle.resolve(strict=True)).as_posix()
+                    _safe_bundle_path(bundle, relative, "commands")
+                except (OSError, ValueError):
+                    return "invalid fast receipt file"
                 if relative not in listed:
                     return f"fast receipt {relative} is not in the manifest"
     return None
@@ -345,6 +382,21 @@ def audit_bundle(bundle: Path) -> BundleAudit:
     """Return the audit exit code and a summary only for validated product results."""
     bundle = Path(bundle)
     if not bundle.is_dir():
+        return _diagnostic("bundle cannot be read", 2)
+    try:
+        pending = [bundle / name for name in
+                   ("pin-observed.json", "artifact-sha256.json", "reports", "fast", "commands")]
+        while pending:
+            item = pending.pop()
+            try:
+                stat = item.lstat()
+            except FileNotFoundError:
+                continue
+            if item.is_symlink() or getattr(stat, "st_file_attributes", 0) & 0x400:
+                return _diagnostic("evidence contains a symlink or junction")
+            if item.is_dir():
+                pending.extend(item.iterdir())
+    except OSError:
         return _diagnostic("bundle cannot be read", 2)
     envelope = bundle / "pin-observed.json"
     try:
