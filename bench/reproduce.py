@@ -9,7 +9,6 @@ A missing file is exit 2. The command does not search PATH.
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
 import shutil
@@ -42,6 +41,7 @@ from .evidence import (
     write_json,
     write_manifest,
 )
+from .jsonio import read_json
 from .execution import exec_argv
 from .runner import (
     CaseError,
@@ -366,7 +366,7 @@ def _reproduce(binary: Path, digest: str, matched: bool, force: bool) -> int:
     if hashlib.sha256(config_bytes).hexdigest() != CONFIG_SHA256:
         print("ERROR: committed default-config.toml hash drifted", file=sys.stderr)
         return 2
-    cases = json.loads(CASES_PATH.read_text(encoding="utf-8"))
+    cases = read_json(CASES_PATH)
     if not isinstance(cases, list):
         print("ERROR: cases file must be a JSON array", file=sys.stderr)
         return 2

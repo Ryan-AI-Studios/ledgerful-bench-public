@@ -16,6 +16,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from .corpus import PIN_PATH, load_pin
 from .evidence import _replace_prefixes, env_name_is_sensitive, is_evidence_path, manifest_rows
+from .jsonio import read_json
 from .metrics import CaseResult, aggregate
 from .nextest import is_canonical, split_id
 
@@ -139,7 +140,7 @@ def _product_summary(recomputed: dict, observed: dict, pin: dict) -> tuple[str, 
 
 
 def _read_json(path: Path):
-    return json.loads(path.read_text(encoding="utf-8"))
+    return read_json(path)
 
 
 def _norm(value):
@@ -303,7 +304,7 @@ def _manifest_disagrees(bundle: Path) -> str | None:
         return "artifact-sha256.json is missing"
     try:
         stored = _read_json(manifest_path)
-    except (OSError, json.JSONDecodeError, UnicodeError) as exc:
+    except (OSError, ValueError) as exc:
         return f"artifact-sha256.json cannot be read: {exc}"
     rows = stored.get("files") if isinstance(stored, dict) else None
     if not isinstance(rows, list):
@@ -321,7 +322,7 @@ def _safe_bundle_path(bundle: Path, value: object, required_root: str) -> Path:
     if (path.is_absolute() or PureWindowsPath(value).is_absolute()
             or PureWindowsPath(value).drive or any(":" in part for part in path.parts)
             or any(part.endswith((".", " ")) or bool(re.fullmatch(
-                r"(?i)(?:con|prn|aux|nul|conin\$|conout\$|com[1-9Â¹Â²Â³]|lpt[1-9Â¹Â²Â³])(?:\..*)?", part))
+                r"(?i)(?:con|prn|aux|nul|conin\$|conout\$|com[1-9Ãƒâ€šÃ‚Â¹Ãƒâ€šÃ‚Â²Ãƒâ€šÃ‚Â³]|lpt[1-9Ãƒâ€šÃ‚Â¹Ãƒâ€šÃ‚Â²Ãƒâ€šÃ‚Â³])(?:\..*)?", part))
                    for part in path.parts)
             or ".." in path.parts
             or not path.parts or path.parts[0] != required_root):
@@ -359,7 +360,7 @@ def _claimed_fast_missing(bundle: Path, observed: dict) -> str | None:
             return f"fast receipt {rel} is missing"
         try:
             payload = _read_json(path)
-        except (OSError, json.JSONDecodeError, UnicodeError):
+        except (OSError, ValueError):
             return f"fast receipt {rel} cannot be read"
         if not isinstance(payload, dict) or not isinstance(payload.get("receipts", []), list):
             return "fast receipt has invalid receipts"
@@ -419,7 +420,7 @@ def audit_bundle(bundle: Path) -> BundleAudit:
     envelope = bundle / "pin-observed.json"
     try:
         observed = _read_json(envelope)
-    except (OSError, json.JSONDecodeError, UnicodeError):
+    except (OSError, ValueError):
         return _diagnostic("bundle cannot be read", 2)
     if not isinstance(observed, dict):
         return _diagnostic("bundle cannot be read", 2)
@@ -433,11 +434,13 @@ def audit_bundle(bundle: Path) -> BundleAudit:
             return _diagnostic(secret)
     except OSError:
         return _diagnostic("bundle evidence cannot be read", 2)
+    except RecursionError:
+        return _diagnostic("bundle evidence exceeds nesting limit")
 
     report_path = bundle / REPORT_REL
     try:
         report = _read_json(report_path)
-    except (OSError, json.JSONDecodeError, UnicodeError) as exc:
+    except (OSError, ValueError) as exc:
         return _diagnostic(f"ledgerful report cannot be read: {exc}")
     if not isinstance(report, dict):
         return _diagnostic("ledgerful report is not an object")
@@ -474,14 +477,17 @@ def audit_bundle(bundle: Path) -> BundleAudit:
             run_status=str(report.get("runStatus") or "complete"),
             requested_cases=len(rebuilt),
         ).as_dict()
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, RecursionError) as exc:
         return _diagnostic(f"aggregate cannot be rebuilt: {exc}")
     stored = report.get("aggregate")
     if not isinstance(stored, dict):
         return _diagnostic("report aggregate is not an object")
-    for key in COMPARE_KEYS:
-        if _norm(stored.get(key)) != _norm(recomputed.get(key)):
-            return _diagnostic(f"aggregate {key} disagrees with aggregate()")
+    try:
+        for key in COMPARE_KEYS:
+            if _norm(stored.get(key)) != _norm(recomputed.get(key)):
+                return _diagnostic(f"aggregate {key} disagrees with aggregate()")
+    except (TypeError, ValueError, RecursionError) as exc:
+        return _diagnostic(f"aggregate cannot be compared: {exc}")
 
     try:
         fast_reason = _claimed_fast_missing(bundle, observed)
@@ -522,12 +528,16 @@ def audit_bundle(bundle: Path) -> BundleAudit:
                 template = _read_json(bundle / fast_map["template"])
             if fast_map.get("fullDocument"):
                 full_doc = _read_json(bundle / fast_map["fullDocument"])
+                if not isinstance(full_doc, dict):
+                    raise ValueError("full fast oracle is not an object")
                 full_exit = full_doc.get("exit")
-        except (OSError, json.JSONDecodeError, UnicodeError, TypeError) as exc:
+            if any(value is not None and not isinstance(value, dict) for value in (document, template)):
+                raise ValueError("fast oracle is not an object")
+        except (OSError, ValueError, TypeError) as exc:
             return _diagnostic(f"fast oracle cannot be read: {exc}")
         try:
             diffs = oracle_differences(report, document, template, full_exit, pin)
-        except (ValueError, TypeError) as exc:
+        except (ValueError, TypeError, RecursionError) as exc:
             return _diagnostic(f"invalid oracle data: {exc}")
         if diffs:
             return _diagnostic("reproduced-counterexample disagrees with pin.json: " + ", ".join(diffs[:8]))

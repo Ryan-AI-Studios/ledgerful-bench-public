@@ -283,3 +283,28 @@ def test_reproduce_maps_invalid_nested_oracle_to_input_diagnostic(tmp_path, monk
     monkeypatch.setattr(r, "_reproduce", invalid_oracle)
     assert r.reproduce(binary) == 2
     assert "invalid oracle shape" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("invalid", ["{\"x\":" + "9" * 5000 + "}", "[" * 20000 + "0" + "]" * 20000], ids=["large-integer", "deep-nesting"])
+@pytest.mark.parametrize("kind", ["pin", "cases"])
+def test_reproduce_degenerate_json_is_input_diagnostic(tmp_path, monkeypatch, capsys, invalid, kind):
+    import bench.corpus as corpus
+    binary = tmp_path / "binary"
+    binary.write_bytes(b"dummy")
+    bad = tmp_path / "invalid.json"
+    bad.write_text(invalid, encoding="utf-8")
+    if kind == "pin":
+        monkeypatch.setattr(r, "load_pin", lambda: corpus.load_pin(bad))
+    else:
+        source = tmp_path / "source"
+        source.mkdir()
+        config = b"config"
+        (source / "default-config.toml").write_bytes(config)
+        monkeypatch.setattr(r, "CORPUS_ROOT", source)
+        monkeypatch.setattr(r, "CASES_PATH", bad)
+        monkeypatch.setattr(r, "CONFIG_SHA256", __import__("hashlib").sha256(config).hexdigest())
+        monkeypatch.setattr(r, "load_pin", lambda: {"corpusSha256": "pinned"})
+        monkeypatch.setattr(r, "corpus_sha256", lambda: "pinned")
+    assert r.reproduce(binary) == 2
+    assert "ERROR:" in capsys.readouterr().err
+    assert not (tmp_path / "output").exists()
