@@ -1,0 +1,26 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+────────────
+ Nextest run ID <RUN-ID> with nextest profile: default
+    Starting 0 tests across 2 binaries (9 tests skipped)
+        SKIP [         ] pr t::aborts
+        SKIP [         ] pr t::bad_one
+        SKIP [         ] pr t::flaky_once
+        SKIP [         ] pr t::ignored_one
+        SKIP [         ] pr t::leaks
+        SKIP [         ] pr t::ok_one
+        SKIP [         ] pr t::sleeps
+        SKIP [         ] pr::it it_bad
+        SKIP [         ] pr::it ok_one
+────────────
+     Summary [   0.000s] 0 tests run: 0 passed, 9 skipped
+        SKIP [         ] pr t::aborts
+        SKIP [         ] pr t::bad_one
+        SKIP [         ] pr t::flaky_once
+        SKIP [         ] pr t::ignored_one
+        SKIP [         ] pr t::leaks
+        SKIP [         ] pr t::ok_one
+        SKIP [         ] pr t::sleeps
+        SKIP [         ] pr::it it_bad
+        SKIP [         ] pr::it ok_one
+error: no tests to run
+(hint: use `--no-tests` to customize)

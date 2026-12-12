@@ -1,0 +1,12 @@
+[
+  "cargo",
+  "nextest",
+  "run",
+  "--workspace",
+  "--all-features",
+  "--no-fail-fast",
+  "--user-config-file",
+  "none",
+  "--config-file",
+  "C:\\bench-example\\tmp\\bench-fixture-config\\levels.toml"
+]

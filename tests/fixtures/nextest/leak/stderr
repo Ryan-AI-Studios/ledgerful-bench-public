@@ -1,0 +1,24 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+────────────
+ Nextest run ID <RUN-ID> with nextest profile: default
+    Starting 8 tests across 2 binaries (1 test skipped)
+        SKIP [         ] pr t::ignored_one
+        PASS [   0.008s] pr t::bad_one
+        PASS [   0.012s] pr t::aborts
+        PASS [   0.016s] pr t::flaky_once
+        PASS [   0.019s] pr::it it_bad
+        PASS [   0.023s] pr t::sleeps
+        PASS [   0.033s] pr t::ok_one
+        PASS [   0.038s] pr::it ok_one
+        LEAK [   0.251s] pr t::leaks
+────────────
+     Summary [   0.252s] 8 tests run: 8 passed (1 leaky), 1 skipped
+        PASS [   0.012s] pr t::aborts
+        PASS [   0.008s] pr t::bad_one
+        PASS [   0.016s] pr t::flaky_once
+        PASS [   0.033s] pr t::ok_one
+        PASS [   0.023s] pr t::sleeps
+        PASS [   0.019s] pr::it it_bad
+        PASS [   0.038s] pr::it ok_one
+        LEAK [   0.251s] pr t::leaks
+        SKIP [         ] pr t::ignored_one

@@ -1,0 +1,11 @@
+   Compiling pr v0.1.0 (<CRATE>)
+error: expected one of `!` or `::`, found `does`
+ --> src\lib.rs:1:6
+  |
+1 | this does not compile
+  |      ^^^^ expected one of `!` or `::`
+
+error: could not compile `pr` (lib test) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+error: could not compile `pr` (lib) due to 1 previous error
+error: command `'C:\bench-example\.rustup\toolchains\1.95.0-x86_64-pc-windows-msvc\bin\cargo.exe' test --no-run --message-format json-render-diagnostics --workspace --all-features` exited with code 101

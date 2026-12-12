@@ -1,0 +1,10 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+────────────
+ Nextest run ID <RUN-ID> with nextest profile: default
+    Starting 2 tests across 1 binary (1 binary skipped)
+        PASS [   0.008s] pr::it ok_one
+        PASS [   0.012s] pr::it it_bad
+────────────
+     Summary [   0.012s] 2 tests run: 2 passed, 0 skipped
+        PASS [   0.012s] pr::it it_bad
+        PASS [   0.008s] pr::it ok_one

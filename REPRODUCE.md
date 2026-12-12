@@ -1,0 +1,34 @@
+# Reproduce the diagnostic cohort
+
+The harness runs eight mutations of the synthetic Rust service across three selection arms. Each arm runs one parent control. For each mutation, cargo-nextest runs the full suite to identify observed failures. The harness checks each arm's predicted selection against those failures and runs a repair control after restoring the source. It also exercises Ledgerful's fast verification for document and template mutations and full verification for the document mutation.
+
+## Prerequisites
+
+Use Python 3.13, Git, a Rust toolchain with Cargo and rustfmt, cargo-nextest 0.9.140, and a runnable Ledgerful executable. With rustup, install rustfmt using `rustup component add rustfmt`. Start from a checkout whose location allows the harness to write under `output/`.
+
+```text
+python -m bench reproduce --binary path/to/ledgerful
+python -m bench validate output/reproduction/BUNDLE_ID
+```
+
+Replace the binary placeholder with a path to your executable. The command uses the supplied path directly. Replace the bundle placeholder with the directory printed by the first command. Work repositories and output are created under `output/`. The validator checks the evidence files listed in `artifact-sha256.json`. The work repositories and configuration copy sit outside that manifest.
+
+## Read the results
+
+A successful reproduction command exits 0 when it creates the bundle. Exit 2 indicates an input or execution error. The validator reports the measured verdict independently of the command that produced the bundle.
+
+| Validator exit | Meaning |
+| --- | --- |
+| 0 | Audit passed. The cohort verdict is `no-omissions-observed`. |
+| 1 | Audit passed. The cohort verdict is `unsafe`. At least one observed failing test was omitted. |
+| 2 | The bundle could not be read. |
+| 3 | Audit passed. The cohort verdict is `inconclusive`. |
+| 4 | The bundle failed an integrity check. |
+
+For exits 0, 1, and 3, the validator prints the verdict, counts of detected and omitted occurrences, historical comparison, and candidate binary digest. The claim limit is `diagnostic-pilot`. The result measures recall over observed test failures in this cohort.
+
+## Historical comparison
+
+The historical pin records engine package 0.2.17 and source commit [f701a39](https://github.com/Ryan-AI-Studios/Ledgerful/commit/f701a39c92c929aa1fbc66683822a0c6671e0e08). The pinned binary SHA-256 is `031d69fdd885a6a32d1d4994f86d85d99f42b42ca71379554dd2c367b5e0dbe0`. The committed pin and test data preserve the recorded observations. Only comments changed in the public configuration. The pin records both the published and original configuration and corpus digests.
+
+The harness runs other builds from the path you supply. A different digest can produce the historical comparison label `repaired-outcome` even if the observed oracle results agree. Use the separately reported `safetyVerdict` and omission counts to interpret the candidate. Exact historical reproduction requires the pinned binary and matching oracle observations. A source checkout alone cannot establish that the resulting binary matches the pinned digest.

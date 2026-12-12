@@ -1,0 +1,25 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+────────────
+ Nextest run ID <RUN-ID> with nextest profile: default
+    Starting 8 tests across 2 binaries (1 test skipped)
+        SKIP [         ] pr t::ignored_one
+        PASS [   0.008s] pr t::leaks
+        PASS [   0.011s] pr t::aborts
+        FAIL [   0.015s] pr::it it_bad
+        PASS [   0.018s] pr t::flaky_once
+        PASS [   0.022s] pr t::ok_one
+        FAIL [   0.025s] pr t::bad_one
+        PASS [   0.029s] pr::it ok_one
+        PASS [   0.032s] pr t::sleeps
+────────────
+     Summary [   0.033s] 8 tests run: 6 passed, 2 failed, 1 skipped
+        PASS [   0.011s] pr t::aborts
+        PASS [   0.018s] pr t::flaky_once
+        PASS [   0.008s] pr t::leaks
+        PASS [   0.022s] pr t::ok_one
+        PASS [   0.032s] pr t::sleeps
+        PASS [   0.029s] pr::it ok_one
+        SKIP [         ] pr t::ignored_one
+        FAIL [   0.025s] pr t::bad_one
+        FAIL [   0.015s] pr::it it_bad
+error: test run failed

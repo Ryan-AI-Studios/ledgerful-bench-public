@@ -1,0 +1,27 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+────────────
+ Nextest run ID <RUN-ID> with nextest profile: default
+    Starting 8 tests across 2 binaries (1 test skipped)
+        SKIP [         ] pr t::ignored_one
+        PASS [   0.008s] pr t::leaks
+        PASS [   0.012s] pr t::flaky_once
+        PASS [   0.016s] pr t::sleeps
+        PASS [   0.020s] pr::it ok_one
+        PASS [   0.023s] pr::it it_bad
+        PASS [   0.027s] pr t::ok_one
+        PASS [   0.031s] pr t::bad_one
+       ABORT [   0.128s] pr t::aborts
+           - with code 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application. (os error 1282)
+────────────
+     Summary [   0.129s] 8 tests run: 7 passed, 1 failed, 1 skipped
+        PASS [   0.031s] pr t::bad_one
+        PASS [   0.012s] pr t::flaky_once
+        PASS [   0.008s] pr t::leaks
+        PASS [   0.027s] pr t::ok_one
+        PASS [   0.016s] pr t::sleeps
+        PASS [   0.023s] pr::it it_bad
+        PASS [   0.020s] pr::it ok_one
+        SKIP [         ] pr t::ignored_one
+       ABORT [   0.128s] pr t::aborts
+           - with code 0xc0000409: The system detected an overrun of a stack-based buffer in this application. This overrun could potentially allow a malicious user to gain control of this application. (os error 1282)
+error: test run failed

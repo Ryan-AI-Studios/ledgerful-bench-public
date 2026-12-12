@@ -1,0 +1,4 @@
+error: failed to parse nextest config at `C:\bench-example\tmp\bench-fixture-config\setup.toml`
+
+Caused by:
+  experimental features used but not enabled: setup-scripts

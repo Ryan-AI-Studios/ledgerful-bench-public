@@ -1,0 +1,11 @@
+[
+  "cargo",
+  "nextest",
+  "list",
+  "--workspace",
+  "--all-features",
+  "--message-format",
+  "json",
+  "-E",
+  "test(=ok_one)"
+]

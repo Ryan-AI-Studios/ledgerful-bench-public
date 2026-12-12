@@ -1,0 +1,791 @@
+{
+  "rows": [
+    {
+      "arm": "changed-files-only",
+      "case": "benign-comment",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": false,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [],
+      "qualified": true,
+      "selected": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero"
+      ]
+    },
+    {
+      "arm": "changed-files-only",
+      "case": "benign-readme",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": false,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [],
+      "qualified": true,
+      "selected": []
+    },
+    {
+      "arm": "changed-files-only",
+      "case": "direct-and-downstream",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "service_cross_dependency"
+      ],
+      "qualified": true,
+      "selected": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero"
+      ]
+    },
+    {
+      "arm": "changed-files-only",
+      "case": "downstream-body",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "service_cross_dependency"
+      ],
+      "qualified": true,
+      "selected": [
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero"
+      ]
+    },
+    {
+      "arm": "changed-files-only",
+      "case": "referenced-document",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "contracts::tests::contracts_document",
+        "service_contract"
+      ],
+      "qualified": true,
+      "selected": [
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract"
+      ]
+    },
+    {
+      "arm": "changed-files-only",
+      "case": "referenced-template",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "contracts::tests::contracts_template",
+        "service_template"
+      ],
+      "qualified": true,
+      "selected": []
+    },
+    {
+      "arm": "changed-files-only",
+      "case": "shared-manifest",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "contracts::tests::contracts_version"
+      ],
+      "qualified": true,
+      "selected": []
+    },
+    {
+      "arm": "changed-files-only",
+      "case": "unrelated-code",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "unrelated::tests::unrelated_square"
+      ],
+      "qualified": true,
+      "selected": [
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ]
+    },
+    {
+      "arm": "ledgerful",
+      "case": "benign-comment",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": false,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [],
+      "qualified": true,
+      "selected": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero"
+      ]
+    },
+    {
+      "arm": "ledgerful",
+      "case": "benign-readme",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": false,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [],
+      "qualified": true,
+      "selected": []
+    },
+    {
+      "arm": "ledgerful",
+      "case": "direct-and-downstream",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "service_cross_dependency"
+      ],
+      "qualified": true,
+      "selected": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero"
+      ]
+    },
+    {
+      "arm": "ledgerful",
+      "case": "downstream-body",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "service_cross_dependency"
+      ],
+      "qualified": true,
+      "selected": [
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero"
+      ]
+    },
+    {
+      "arm": "ledgerful",
+      "case": "referenced-document",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "contracts::tests::contracts_document",
+        "service_contract"
+      ],
+      "qualified": true,
+      "selected": []
+    },
+    {
+      "arm": "ledgerful",
+      "case": "referenced-template",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "contracts::tests::contracts_template",
+        "service_template"
+      ],
+      "qualified": true,
+      "selected": []
+    },
+    {
+      "arm": "ledgerful",
+      "case": "shared-manifest",
+      "disposition": "full",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "contracts::tests::contracts_version"
+      ],
+      "qualified": true,
+      "selected": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ]
+    },
+    {
+      "arm": "ledgerful",
+      "case": "unrelated-code",
+      "disposition": "scoped",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "unrelated::tests::unrelated_square"
+      ],
+      "qualified": true,
+      "selected": [
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ]
+    },
+    {
+      "arm": "retest-all",
+      "case": "benign-comment",
+      "disposition": "full",
+      "executionComplete": true,
+      "fault": false,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [],
+      "qualified": true,
+      "selected": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ]
+    },
+    {
+      "arm": "retest-all",
+      "case": "benign-readme",
+      "disposition": "full",
+      "executionComplete": true,
+      "fault": false,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [],
+      "qualified": true,
+      "selected": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ]
+    },
+    {
+      "arm": "retest-all",
+      "case": "direct-and-downstream",
+      "disposition": "full",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "service_cross_dependency"
+      ],
+      "qualified": true,
+      "selected": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ]
+    },
+    {
+      "arm": "retest-all",
+      "case": "downstream-body",
+      "disposition": "full",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "service_cross_dependency"
+      ],
+      "qualified": true,
+      "selected": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ]
+    },
+    {
+      "arm": "retest-all",
+      "case": "referenced-document",
+      "disposition": "full",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "contracts::tests::contracts_document",
+        "service_contract"
+      ],
+      "qualified": true,
+      "selected": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ]
+    },
+    {
+      "arm": "retest-all",
+      "case": "referenced-template",
+      "disposition": "full",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "contracts::tests::contracts_template",
+        "service_template"
+      ],
+      "qualified": true,
+      "selected": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ]
+    },
+    {
+      "arm": "retest-all",
+      "case": "shared-manifest",
+      "disposition": "full",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "contracts::tests::contracts_version"
+      ],
+      "qualified": true,
+      "selected": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ]
+    },
+    {
+      "arm": "retest-all",
+      "case": "unrelated-code",
+      "disposition": "full",
+      "executionComplete": true,
+      "fault": true,
+      "inventory": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ],
+      "oracleFailures": [
+        "unrelated::tests::unrelated_square"
+      ],
+      "qualified": true,
+      "selected": [
+        "alpha::tests::alpha_adds_one",
+        "alpha::tests::alpha_zero",
+        "beta::tests::beta_cross_dependency",
+        "beta::tests::beta_zero",
+        "contracts::tests::contracts_document",
+        "contracts::tests::contracts_template",
+        "contracts::tests::contracts_version",
+        "service_contract",
+        "service_cross_dependency",
+        "service_template",
+        "unrelated::tests::unrelated_square",
+        "unrelated::tests::unrelated_zero"
+      ]
+    }
+  ],
+  "source": {
+    "file": "selection.json",
+    "records": 24,
+    "sha256": "bc11e2cd68d9b46a7ac4c77f50a0bc51b6d45b53f9e7d84369f573f19a02b901"
+  }
+}

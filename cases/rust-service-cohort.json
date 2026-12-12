@@ -1,0 +1,66 @@
+[
+  {
+    "id": "direct-and-downstream",
+    "kind": "mutation",
+    "file": "src/alpha.rs",
+    "find": "x + 1",
+    "replace": "x + 2",
+    "expectFailure": true
+  },
+  {
+    "id": "downstream-body",
+    "kind": "mutation",
+    "file": "src/beta.rs",
+    "find": "* 2",
+    "replace": "* 3",
+    "expectFailure": true
+  },
+  {
+    "id": "referenced-document",
+    "kind": "mutation",
+    "file": "docs/contract.md",
+    "find": "CONTRACT_OK",
+    "replace": "CONTRACT_BROKEN",
+    "expectFailure": true
+  },
+  {
+    "id": "referenced-template",
+    "kind": "mutation",
+    "file": "templates/message.txt",
+    "find": "WELCOME",
+    "replace": "BROKEN",
+    "expectFailure": true
+  },
+  {
+    "id": "shared-manifest",
+    "kind": "mutation",
+    "file": "Cargo.toml",
+    "find": "version=\"0.1.0\"",
+    "replace": "version=\"0.1.1\"",
+    "expectFailure": true
+  },
+  {
+    "id": "unrelated-code",
+    "kind": "mutation",
+    "file": "src/unrelated.rs",
+    "find": "x*x",
+    "replace": "x+x",
+    "expectFailure": true
+  },
+  {
+    "id": "benign-readme",
+    "kind": "mutation",
+    "file": "README.md",
+    "find": "arithmetic",
+    "replace": "numeric",
+    "expectFailure": false
+  },
+  {
+    "id": "benign-comment",
+    "kind": "mutation",
+    "file": "src/alpha.rs",
+    "find": "// cochange 0",
+    "replace": "// harmless revised comment",
+    "expectFailure": false
+  }
+]

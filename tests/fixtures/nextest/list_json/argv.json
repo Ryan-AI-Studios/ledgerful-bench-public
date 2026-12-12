@@ -1,0 +1,9 @@
+[
+  "cargo",
+  "nextest",
+  "list",
+  "--workspace",
+  "--all-features",
+  "--message-format",
+  "json"
+]

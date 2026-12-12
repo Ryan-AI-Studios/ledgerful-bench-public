@@ -1,0 +1,55 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+────────────
+ Nextest run ID <RUN-ID> with nextest profile: default
+    Starting 8 tests across 2 binaries (1 test skipped)
+        FAIL [   0.008s] (1/8) pr::it it_bad
+  stdout ───
+
+    running 1 test
+    test it_bad ... FAILED
+
+    failures:
+
+    failures:
+        it_bad
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 'it_bad' (24304) panicked at tests\it.rs:2:91:
+    it failure
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.011s] (2/8) pr::it ok_one
+        PASS [   0.015s] (3/8) pr t::leaks
+        PASS [   0.019s] (4/8) pr t::flaky_once
+        PASS [   0.024s] (5/8) pr t::aborts
+        PASS [   0.027s] (6/8) pr t::ok_one
+        FAIL [   0.030s] (7/8) pr t::bad_one
+  stdout ───
+
+    running 1 test
+    test t::bad_one ... FAILED
+
+    failures:
+
+    failures:
+        t::bad_one
+
+    test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+  stderr ───
+
+    thread 't::bad_one' (25328) panicked at src\lib.rs:7:52:
+    assertion `left == right` failed: probe failure
+      left: 1
+     right: 2
+    note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+        PASS [   0.034s] (8/8) pr t::sleeps
+────────────
+     Summary [   0.035s] 8 tests run: 6 passed, 2 failed, 1 skipped
+        FAIL [   0.008s] (1/8) pr::it it_bad
+        FAIL [   0.030s] (7/8) pr t::bad_one
+error: test run failed

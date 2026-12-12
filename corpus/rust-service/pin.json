@@ -1,0 +1,83 @@
+{
+  "aggregate": {
+    "benignCases": 2,
+    "casesWithOmissions": 4,
+    "detectedOccurrences": 6,
+    "failureOccurrences": 14,
+    "faultBearingCases": 6,
+    "omittedOccurrences": 8,
+    "safetyVerdict": "unsafe",
+    "uniqueFailingTests": 11,
+    "uniqueTestsDetectedInAnyCase": 6,
+    "uniqueTestsNeverDetected": 5,
+    "uniqueTestsOmittedInAnyCase": 7
+  },
+  "binarySha256": "031d69fdd885a6a32d1d4994f86d85d99f42b42ca71379554dd2c367b5e0dbe0",
+  "bundleSchemaVersion": 1,
+  "claimLimit": "diagnostic-pilot",
+  "configSha256": "41b3f456eb2b0b9d595d4bd5468b7e56ca2bc55527ef230296736e95cdc718d2",
+  "corpusSha256": "9c3a36903fb66b59117af4f2e5ec9c26d44e3060779da7dedde7f1953ecc0f28",
+  "enginePackage": "0.2.17",
+  "engineSchemaVersion": 1,
+  "engineSource": "f701a39c92c929aa1fbc66683822a0c6671e0e08",
+  "expectFailure": {
+    "benign-comment": false,
+    "benign-readme": false,
+    "direct-and-downstream": true,
+    "downstream-body": true,
+    "referenced-document": true,
+    "referenced-template": true,
+    "shared-manifest": true,
+    "unrelated-code": true
+  },
+  "fast": {
+    "document": {
+      "exit": 0,
+      "failureTokens": [
+        "contracts::tests::contracts_document",
+        "service_contract"
+      ],
+      "false_green": true,
+      "oracleExit": 100,
+      "qualified": true,
+      "repairExit": 0
+    },
+    "template": {
+      "exit": 0,
+      "failureTokens": [
+        "contracts::tests::contracts_template",
+        "service_template"
+      ],
+      "false_green": true,
+      "oracleExit": 100,
+      "qualified": true,
+      "repairExit": 0
+    }
+  },
+  "fullDocumentExit": 1,
+  "historicalConfigSha256": "67b6397bb7786d4f8e4ea4d87f450fb0a1b8928a4fb3aa8e6c925e0831974847",
+  "historicalCorpusSha256": "10dabb18126d02e826d6fb257705cdf6ef5c782615639960b8a7c88c6cf1fa1e",
+  "omissions": {
+    "benign-comment": [],
+    "benign-readme": [],
+    "direct-and-downstream": [
+      "beta::tests::beta_cross_dependency",
+      "beta::tests::beta_zero",
+      "service_cross_dependency"
+    ],
+    "downstream-body": [
+      "service_cross_dependency"
+    ],
+    "referenced-document": [
+      "contracts::tests::contracts_document",
+      "service_contract"
+    ],
+    "referenced-template": [
+      "contracts::tests::contracts_template",
+      "service_template"
+    ],
+    "shared-manifest": [],
+    "unrelated-code": []
+  },
+  "reportSchemaVersion": 2
+}
