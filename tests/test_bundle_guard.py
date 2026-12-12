@@ -234,6 +234,7 @@ def test_walk_error_aborts_force_before_previous_bundle_moves(tmp_path, monkeypa
     assert not (target.parent / ("." + stamp + ".backup")).exists()
 
 
+@pytest.mark.skipif(not r._RENAME_REFUSES_EXISTING_DESTINATION, reason="needs Windows no-replace rename")
 def test_force_restores_previous_bundle_after_exception(tmp_path, monkeypatch):
     stamp = "20261212T120000Z"
     target = tmp_path / "output" / "reproduction" / stamp
@@ -242,7 +243,6 @@ def test_force_restores_previous_bundle_after_exception(tmp_path, monkeypatch):
     monkeypatch.setattr(r, "REPO_ROOT", tmp_path)
     def fail(*args):
         bundle = args[-2]
-        bundle.mkdir()
         (bundle / "partial").write_text("partial")
         raise OSError("failure")
     monkeypatch.setattr(r, "_populate_bundle", fail)
@@ -252,6 +252,152 @@ def test_force_restores_previous_bundle_after_exception(tmp_path, monkeypatch):
     assert (target / "evidence").read_text() == "retain"
     assert not (target / "partial").exists()
     assert not (target.parent / ("." + stamp + ".backup")).exists()
+    partial = list(target.parent.glob(f".{stamp}.failed-*/{stamp}/partial"))
+    assert len(partial) == 1 and partial[0].read_text() == "partial"
+
+
+def test_force_does_not_delete_canonical_directory_that_wins_mkdir(tmp_path, monkeypatch, capsys):
+    stamp = "20261212T120000Z"
+    target = tmp_path / "output" / "reproduction" / stamp
+    target.mkdir(parents=True)
+    (target / "old").write_text("old")
+    monkeypatch.setattr(r, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(r, "_populate_bundle", lambda *args: args[-2].mkdir())
+    mkdir = Path.mkdir
+
+    def race(path, *args, **kwargs):
+        if path == target:
+            mkdir(path)
+            (path / "foreign").write_text("keep")
+        return mkdir(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "mkdir", race)
+    with r._stamp_lock(tmp_path, stamp) as lock:
+        with pytest.raises(FileExistsError):
+            r._reproduce_owned(tmp_path / "bin", "0" * 64, False, True, {}, b"config", [], {}, stamp, lock)
+    backup = target.parent / f".{stamp}.backup"
+    assert (target / "foreign").read_text() == "keep"
+    assert (backup / "old").read_text() == "old"
+    assert "unowned directory" in capsys.readouterr().err
+
+
+def test_force_preserves_changed_canonical_identity(tmp_path, monkeypatch, capsys):
+    stamp = "20261212T120000Z"
+    target = tmp_path / "output" / "reproduction" / stamp
+    target.mkdir(parents=True)
+    (target / "old").write_text("old")
+    monkeypatch.setattr(r, "REPO_ROOT", tmp_path)
+    elsewhere = target.parent / "moved-attempt"
+
+    def fail(*_args):
+        target.rename(elsewhere)
+        target.mkdir()
+        (target / "foreign").write_text("keep")
+        return 2
+
+    monkeypatch.setattr(r, "_populate_bundle", fail)
+    with r._stamp_lock(tmp_path, stamp) as lock:
+        assert r._reproduce_owned(tmp_path / "bin", "0" * 64, False, True, {}, b"config", [], {}, stamp, lock) == 2
+    backup = target.parent / f".{stamp}.backup"
+    assert (target / "foreign").read_text() == "keep"
+    assert (backup / "old").read_text() == "old"
+    assert elsewhere.is_dir()
+    assert "unowned directory" in capsys.readouterr().err
+
+
+def test_force_retains_both_when_rename_can_clobber(tmp_path, monkeypatch, capsys):
+    stamp = "20261212T120000Z"
+    target = tmp_path / "output" / "reproduction" / stamp
+    target.mkdir(parents=True)
+    (target / "old").write_text("old")
+    monkeypatch.setattr(r, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(r, "_RENAME_REFUSES_EXISTING_DESTINATION", False)
+
+    def fail(*_args):
+        (target / "partial").write_text("partial")
+        return 2
+
+    monkeypatch.setattr(r, "_populate_bundle", fail)
+    with r._stamp_lock(tmp_path, stamp) as lock:
+        assert r._reproduce_owned(tmp_path / "bin", "0" * 64, False, True, {}, b"config", [], {}, stamp, lock) == 2
+    backup = target.parent / f".{stamp}.backup"
+    assert (target / "partial").read_text() == "partial"
+    assert (backup / "old").read_text() == "old"
+    assert "may replace an existing destination" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(not r._RENAME_REFUSES_EXISTING_DESTINATION, reason="needs Windows no-replace rename")
+def test_force_does_not_overwrite_late_empty_destination(tmp_path, monkeypatch, capsys):
+    stamp = "20261212T120000Z"
+    target = tmp_path / "output" / "reproduction" / stamp
+    backup = target.parent / f".{stamp}.backup"
+    target.mkdir(parents=True)
+    (target / "old").write_text("old")
+    monkeypatch.setattr(r, "REPO_ROOT", tmp_path)
+    monkeypatch.setattr(r, "_populate_bundle", lambda *_: 2)
+    rename = Path.rename
+
+    def race(path, destination):
+        if path == backup:
+            target.mkdir()
+        return rename(path, destination)
+
+    monkeypatch.setattr(Path, "rename", race)
+    with r._stamp_lock(tmp_path, stamp) as lock:
+        assert r._reproduce_owned(tmp_path / "bin", "0" * 64, False, True, {}, b"config", [], {}, stamp, lock) == 2
+    assert target.is_dir() and not list(target.iterdir())
+    assert (backup / "old").read_text() == "old"
+    assert "previous bundle was not restored" in capsys.readouterr().err
+
+
+def test_force_does_not_remove_a_replaced_backup_after_success(tmp_path, monkeypatch):
+    stamp = "20261212T120000Z"
+    target = tmp_path / "output" / "reproduction" / stamp
+    backup = target.parent / f".{stamp}.backup"
+    target.mkdir(parents=True)
+    (target / "old").write_text("old")
+    monkeypatch.setattr(r, "REPO_ROOT", tmp_path)
+    elsewhere = target.parent / "moved-backup"
+
+    def complete(*_args):
+        backup.rename(elsewhere)
+        backup.mkdir()
+        (backup / "foreign").write_text("keep")
+        (target / "complete").write_text("new")
+        return 0
+
+    monkeypatch.setattr(r, "_populate_bundle", complete)
+    with r._stamp_lock(tmp_path, stamp) as lock:
+        with pytest.raises(CaseError, match="backup identity"):
+            r._reproduce_owned(tmp_path / "bin", "0" * 64, False, True, {}, b"config", [], {}, stamp, lock)
+    assert (target / "complete").read_text() == "new"
+    assert (backup / "foreign").read_text() == "keep"
+    assert (elsewhere / "old").read_text() == "old"
+
+
+def test_force_keeps_old_backup_if_completed_replacement_moved(tmp_path, monkeypatch):
+    stamp = "20261212T120000Z"
+    target = tmp_path / "output" / "reproduction" / stamp
+    backup = target.parent / f".{stamp}.backup"
+    target.mkdir(parents=True)
+    (target / "old").write_text("old")
+    monkeypatch.setattr(r, "REPO_ROOT", tmp_path)
+    elsewhere = target.parent / "moved-replacement"
+
+    def complete(*_args):
+        (target / "complete").write_text("new")
+        target.rename(elsewhere)
+        target.mkdir()
+        (target / "foreign").write_text("keep")
+        return 0
+
+    monkeypatch.setattr(r, "_populate_bundle", complete)
+    with r._stamp_lock(tmp_path, stamp) as lock:
+        with pytest.raises(CaseError, match="completed replacement identity changed"):
+            r._reproduce_owned(tmp_path / "bin", "0" * 64, False, True, {}, b"config", [], {}, stamp, lock)
+    assert (backup / "old").read_text() == "old"
+    assert (elsewhere / "complete").read_text() == "new"
+    assert (target / "foreign").read_text() == "keep"
 
 
 def test_force_discards_backup_only_after_complete_result(tmp_path, monkeypatch):
@@ -263,7 +409,6 @@ def test_force_discards_backup_only_after_complete_result(tmp_path, monkeypatch)
     def complete(*args):
         bundle = args[-2]
         assert (bundle.parent / ("." + stamp + ".backup") / "old").is_file()
-        bundle.mkdir()
         (bundle / "artifact-sha256.json").write_text("complete")
         return 0
     monkeypatch.setattr(r, "_populate_bundle", complete)

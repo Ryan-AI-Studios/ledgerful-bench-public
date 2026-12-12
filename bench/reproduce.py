@@ -407,36 +407,71 @@ def _reproduce_owned(binary, digest, matched, force, pin, config_bytes, cases, b
     _check_output_path(REPO_ROOT, backup)
     if backup.exists() or _is_reparse(backup):
         raise CaseError("a previous bundle backup requires operator inspection")
-    had_previous = bundle.exists()
-    if had_previous:
+    previous = None
+    if bundle.exists():
         if not force:
             print(f"ERROR: {bundle} already exists (pass --force to replace it)", file=sys.stderr)
             return 2
         _check_removal_tree(REPO_ROOT, bundle)
+        previous = bundle.lstat()
         bundle.rename(backup)
-    def restore_previous():
-        if had_previous:
-            if bundle.exists():
-                _check_removal_tree(REPO_ROOT, bundle)
-                shutil.rmtree(bundle)
-            backup.rename(bundle)
-
+    created = None
     try:
+        bundle.mkdir()
+        if previous is not None:
+            created = bundle.lstat()
         result = _populate_bundle(binary, digest, matched, pin, config_bytes, cases, by_id, stamp, bundle, build_parent)
     except BaseException:
-        restore_previous()
+        if previous is not None:
+            _restore_previous(bundle, backup, previous, created)
         raise
     if result != 0:
-        restore_previous()
+        if previous is not None:
+            _restore_previous(bundle, backup, previous, created)
         return result
-    if had_previous:
+    if previous is not None:
         _check_removal_tree(REPO_ROOT, backup, backup=True)
+        if not previous.st_ino or not os.path.samestat(previous, backup.lstat()):
+            raise CaseError("backup identity no longer matches the previous bundle")
+        _check_output_path(REPO_ROOT, bundle)
+        if created is None or not created.st_ino or not os.path.samestat(created, bundle.lstat()):
+            raise CaseError(f"completed replacement identity changed; previous bundle retained at {backup}")
         shutil.rmtree(backup)
     return result
 
 
+_RENAME_REFUSES_EXISTING_DESTINATION = os.name == "nt"
+
+
+def _restore_previous(
+    bundle: Path, backup: Path, previous: os.stat_result, created: os.stat_result | None,
+) -> None:
+    try:
+        _check_output_path(REPO_ROOT, bundle)
+        try:
+            current = bundle.lstat()
+        except FileNotFoundError:
+            current = None
+        if current is not None and (
+            created is None or not created.st_ino or not os.path.samestat(created, current)
+        ):
+            raise CaseError("replacement path is occupied by an unowned directory or file")
+        _check_output_path(REPO_ROOT, backup)
+        if not previous.st_ino or not os.path.samestat(previous, backup.lstat()):
+            raise CaseError("backup identity no longer matches the previous bundle")
+        if not _RENAME_REFUSES_EXISTING_DESTINATION:
+            raise CaseError("directory rename may replace an existing destination on this platform")
+        if current is not None:
+            # Keep the failed attempt for inspection rather than recursively deleting it.
+            failed = Path(tempfile.mkdtemp(prefix=f".{bundle.name}.failed-", dir=bundle.parent)) / bundle.name
+            bundle.rename(failed)
+            print(f"Failed reproduction retained at {failed}", file=sys.stderr)
+        backup.rename(bundle)
+    except (CaseError, OSError) as exc:
+        print(f"ERROR: previous bundle was not restored; inspect {backup} and {bundle}: {exc}", file=sys.stderr)
+
+
 def _populate_bundle(binary, digest, matched, pin, config_bytes, cases, by_id, stamp, bundle, build_parent):
-    bundle.mkdir()
     work = bundle / "work"
     work.mkdir()
     build_parent.mkdir(parents=True, exist_ok=True)
