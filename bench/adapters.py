@@ -19,12 +19,12 @@ safety has no story.
 
 from __future__ import annotations
 
-import json
 import re
 from dataclasses import dataclass, field
 from typing import Protocol, Sequence
 
 from .execution import exec_argv
+from .jsonio import loads_json
 from .nextest import split_id
 
 NEXTEST_FILTERSET = re.compile(r"-E\s+'([^']*)'|nextest\s+run[^|]*?-E\s+\"([^\"]*)\"")
@@ -107,11 +107,11 @@ class LedgerfulAdapter:
         start = out.find("{")
         if start >= 0:
             try:
-                payload = json.loads(out[start:])
-            except json.JSONDecodeError:
+                payload = loads_json(out[start:])
+            except ValueError:
                 payload = None
 
-        if payload is None:
+        if not isinstance(payload, dict):
             return Prediction("error", note=f"unparseable stdout (rc={rc}): {err.strip()[:200]}")
 
         # A missing or unknown `scopeExecuted`, malformed `steps`, or non-zero exit
@@ -124,7 +124,10 @@ class LedgerfulAdapter:
                               raw=payload)
         scope = payload.get("scopeExecuted")
         if scope == "full":
-            reason = payload.get("fallbackReason") or ""
+            reason = payload.get("fallbackReason")
+            if reason is not None and not isinstance(reason, str):
+                return Prediction("error", note="payload 'fallbackReason' is not a string", raw=payload)
+            reason = reason or ""
             return Prediction("full", tests=frozenset(all_tests),
                               note=f"ran full: {reason[:120]}", raw=payload)
         if scope != "fast":
@@ -138,7 +141,9 @@ class LedgerfulAdapter:
         stems: list[str] = []
         saw_nextest = False
         for step in steps:
-            command = str(step.get("command", "")) if isinstance(step, dict) else ""
+            command = step.get("command") if isinstance(step, dict) else None
+            if not isinstance(command, str):
+                return Prediction("error", note="payload step has no string command", raw=payload)
             if "nextest" not in command:
                 continue
             saw_nextest = True
