@@ -417,6 +417,13 @@ def audit_bundle(bundle: Path) -> BundleAudit:
             return _diagnostic(f"pin.json cannot be read: {exc}")
         pin = {}
 
+    identity = observed.get("corpusIdentity")
+    if identity is not None:
+        if identity != "copied-bytes-v1":
+            return _diagnostic("unsupported corpusIdentity")
+        if not pin or observed.get("corpusSha256") != pin.get("corpusSha256"):
+            return _diagnostic("measured corpusSha256 disagrees with pin.json")
+
     if exact:
         if str(observed.get("binarySha256") or "") != str(pin.get("binarySha256") or ""):
             return _diagnostic("reproduced-counterexample binarySha256 disagrees with pin.json")

@@ -24,6 +24,7 @@ from .corpus import (
     CONFIG_SHA256,
     CORPUS_ROOT,
     REPO_ROOT,
+    corpus_sha256,
     load_pin,
 )
 from .evidence import (
@@ -33,6 +34,7 @@ from .evidence import (
     EvidenceTimeout,
     env_name_is_sensitive,
     prefix_list,
+    sanitize,
     sensitive_env_values,
     write_json,
     write_manifest,
@@ -165,7 +167,9 @@ def _commit_if_only(repo: Path, hooks: Path, allowed: set[str], message: str, la
     _ok(_git(repo, ["commit", "-m", message], f"{label}-commit", hooks), f"{label}-commit")
 
 
-def _copy_corpus(dest: Path) -> None:
+def _copy_corpus(dest: Path, config_bytes: bytes) -> str:
+    """Hash the actual work-copy bytes plus the separately retained config."""
+    lines = [f"{hashlib.sha256(config_bytes).hexdigest()}  default-config.toml\n"]
     for path in CORPUS_ROOT.rglob("*"):
         if not path.is_file():
             continue
@@ -175,6 +179,8 @@ def _copy_corpus(dest: Path) -> None:
         target = dest / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(path.read_bytes())
+        lines.append(f"{hashlib.sha256(target.read_bytes()).hexdigest()}  {relative}\n")
+    return hashlib.sha256("".join(sorted(lines)).encode("utf-8")).hexdigest()
 
 
 def _init_and_index(repo: Path, binary: Path, hooks: Path, label: str) -> None:
@@ -268,8 +274,19 @@ def _full_document(bundle: Path, work: Path, binary: Path, hooks: Path, case: di
     return payload
 
 
-def _store_report(bundle: Path, report: dict) -> dict:
-    stored = dict(report)
+def _sanitize_report(value, sink: EvidenceSink):
+    """Sanitize text recursively without changing report fields or numeric values."""
+    if isinstance(value, str):
+        return sanitize(value, sink.prefixes, sink.sensitive)
+    if isinstance(value, list):
+        return [_sanitize_report(item, sink) for item in value]
+    if isinstance(value, dict):
+        return {key: _sanitize_report(item, sink) for key, item in value.items()}
+    return value
+
+
+def _store_report(bundle: Path, report: dict, sink: EvidenceSink) -> dict:
+    stored = _sanitize_report(report, sink)
     stored["repo"] = "work"
     write_json(bundle / "reports" / f"{report['tool']}__{report['target']}.json", stored)
     return stored
@@ -277,6 +294,10 @@ def _store_report(bundle: Path, report: dict) -> dict:
 
 def _reproduce(binary: Path, digest: str, matched: bool, force: bool) -> int:
     pin = load_pin()
+    observed_corpus = corpus_sha256()
+    if observed_corpus != pin.get("corpusSha256"):
+        print("ERROR: committed corpus hash drifted", file=sys.stderr)
+        return 2
     config_path_src = CORPUS_ROOT / "default-config.toml"
     config_bytes = config_path_src.read_bytes()
     if hashlib.sha256(config_bytes).hexdigest() != CONFIG_SHA256:
@@ -304,9 +325,12 @@ def _reproduce(binary: Path, digest: str, matched: bool, force: bool) -> int:
         print(f"ERROR: build directory must not sit inside the bundle: {build_dir}", file=sys.stderr)
         return 2
     build_dir.mkdir(parents=True)
-    _copy_corpus(work)
     config_path = bundle / "default-config.toml"
     config_path.write_bytes(config_bytes)
+    observed_corpus = _copy_corpus(work, config_path.read_bytes())
+    if observed_corpus != pin.get("corpusSha256"):
+        print("ERROR: copied corpus hash drifted", file=sys.stderr)
+        return 2
     home = work / "home"
     hooks = home / "hooks"
     hooks.mkdir(parents=True)
@@ -316,7 +340,8 @@ def _reproduce(binary: Path, digest: str, matched: bool, force: bool) -> int:
     sink = EvidenceSink(
         root=bundle,
         work_root=work,
-        prefixes=prefix_list(work, _operator_homes(overlay)),
+        prefixes=prefix_list(work, {"<BUNDLE>": str(bundle), "<BUILD>": str(build_dir),
+                                    **_operator_homes(overlay)}),
         binary=binary,
         sensitive=sensitive_env_values(),
         deadline=time.monotonic() + WALL_SECONDS,
@@ -350,7 +375,7 @@ def _reproduce(binary: Path, digest: str, matched: bool, force: bool) -> int:
                 tool_kwargs=kwargs,
                 repair_control=True,
             )
-            reports[tool] = _store_report(bundle, report)
+            reports[tool] = _store_report(bundle, report, sink)
         document = _fast_arm(
             bundle, work, binary, hooks, by_id["referenced-document"], "document", sink, parser_qualified,
         )
@@ -377,7 +402,8 @@ def _reproduce(binary: Path, digest: str, matched: bool, force: bool) -> int:
             "bundleSchemaVersion": 1,
             "claimLimit": "diagnostic-pilot",
             "configSha256": CONFIG_SHA256,
-            "corpusSha256": pin.get("corpusSha256"),
+            "corpusSha256": observed_corpus,
+            "corpusIdentity": "copied-bytes-v1",
             "enginePackage": pin.get("enginePackage"),
             "engineSchemaVersion": pin.get("engineSchemaVersion"),
             "engineSource": pin.get("engineSource"),

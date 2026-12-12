@@ -2,7 +2,7 @@
 
 The sink is unset unless ``reproduce`` installs one. ``exec_argv`` then writes
 ``commands/<nnnn>-<label>/{argv.json,stdout,stderr,exit}`` and replaces only
-the work root, the operator home, ``RUSTUP_HOME``, and ``CARGO_HOME`` in the
+the work, bundle and build roots, operator home, ``RUSTUP_HOME``, and ``CARGO_HOME`` in the
 streams. Sensitive environment values are left in place so a later scan can
 still fail them.
 """
