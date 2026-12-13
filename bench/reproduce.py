@@ -346,7 +346,9 @@ def _stamp_lock(root: Path, stamp: str):
     try:
         lock.mkdir()
     except FileExistsError as exc:
-        raise CaseError("another reproduction owns this timestamp") from exc
+        raise CaseError(
+            f"timestamp lock exists at {lock}. Another reproduction may be active. Inspect the lock before recovery."
+        ) from exc
     try:
         yield lock
     finally:
@@ -406,7 +408,7 @@ def _reproduce_owned(binary, digest, matched, force, pin, config_bytes, cases, b
     backup = parent / ("." + stamp + ".backup")
     _check_output_path(REPO_ROOT, backup)
     if backup.exists() or _is_reparse(backup):
-        raise CaseError("a previous bundle backup requires operator inspection")
+        raise CaseError(f"a previous bundle backup requires operator inspection: {backup}")
     previous = None
     if bundle.exists():
         if not force:
@@ -434,7 +436,11 @@ def _reproduce_owned(binary, digest, matched, force, pin, config_bytes, cases, b
         if not previous.st_ino or not os.path.samestat(previous, backup.lstat()):
             raise CaseError("backup identity no longer matches the previous bundle")
         _check_output_path(REPO_ROOT, bundle)
-        if created is None or not created.st_ino or not os.path.samestat(created, bundle.lstat()):
+        try:
+            completed = bundle.lstat()
+        except FileNotFoundError:
+            completed = None
+        if created is None or not created.st_ino or completed is None or not os.path.samestat(created, completed):
             raise CaseError(f"completed replacement identity changed; previous bundle retained at {backup}")
         shutil.rmtree(backup)
     return result

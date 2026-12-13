@@ -15,6 +15,8 @@ Replace the binary placeholder with a path to your executable. The command uses 
 
 Reproduction uses an exclusive timestamp lock and rejects symlinked or junctioned output ancestors. With `--force`, it checks the existing bundle and keeps it in a sibling backup until the replacement completes. On Windows, rollback preserves an identified failed attempt in a sibling `.TIMESTAMP.failed-*` directory and restores the previous bundle only with a rename that refuses an occupied destination. When ownership or a no-replace rename cannot be established, the harness reports the paths for inspection and preserves the existing directory and backup. On POSIX, failed replacements require operator inspection before restoring a backup. Other bundles and prior build directories are kept. An interrupted process may leave a lock, a partial bundle, or a backup that requires operator inspection.
 
+Inspect `output/reproduction/` for `.TIMESTAMP.lock`, `.TIMESTAMP.backup`, `.TIMESTAMP.failed-*`, and the timestamp directory, including hidden entries. Confirm that the reproduction has stopped before attempting manual recovery. Inspect the backup and failed evidence before moving or removing anything. The harness leaves these files in place for inspection.
+
 ## Read the results
 
 A successful reproduction command exits 0 when it creates the bundle. Exit 2 indicates an input or execution error. A forced replacement can also exit 2 after producing evidence if its path checks or backup cleanup fail. Inspect the reported paths before using or removing those files. The validator reports the measured verdict independently of the command that produced the bundle.

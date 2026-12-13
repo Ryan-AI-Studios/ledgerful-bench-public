@@ -13,10 +13,11 @@ from bench.validate import _claimed_fast_missing
 
 
 def test_stamp_lock_excludes_concurrent_owner_and_releases(tmp_path):
-    with r._stamp_lock(tmp_path, "20261212T120000Z"):
-        with pytest.raises(CaseError, match="another reproduction"):
+    with r._stamp_lock(tmp_path, "20261212T120000Z") as lock:
+        with pytest.raises(CaseError, match="(?i)another reproduction") as error:
             with r._stamp_lock(tmp_path, "20261212T120000Z"):
                 pass
+        assert str(lock) in str(error.value)
         with r._stamp_lock(tmp_path, "20261212T120001Z"):
             pass
     with r._stamp_lock(tmp_path, "20261212T120000Z"):
@@ -398,6 +399,51 @@ def test_force_keeps_old_backup_if_completed_replacement_moved(tmp_path, monkeyp
     assert (backup / "old").read_text() == "old"
     assert (elsewhere / "complete").read_text() == "new"
     assert (target / "foreign").read_text() == "keep"
+
+
+def test_force_reports_existing_backup_for_manual_recovery(tmp_path, monkeypatch):
+    stamp = "20261212T120000Z"
+    backup = tmp_path / "output" / "reproduction" / f".{stamp}.backup"
+    backup.mkdir(parents=True)
+    (backup / "old").write_text("old")
+    monkeypatch.setattr(r, "REPO_ROOT", tmp_path)
+
+    with r._stamp_lock(tmp_path, stamp) as lock:
+        with pytest.raises(CaseError, match="previous bundle backup") as error:
+            r._reproduce_owned(tmp_path / "bin", "0" * 64, False, True,
+                               {}, b"config", [], {}, stamp, lock)
+
+    assert str(backup) in str(error.value)
+    assert (backup / "old").read_text() == "old"
+    assert not (backup.parent / stamp).exists()
+
+
+def test_force_reports_backup_when_completed_replacement_disappears(tmp_path, monkeypatch, capsys):
+    stamp = "20261212T120000Z"
+    target = tmp_path / "output" / "reproduction" / stamp
+    backup = target.parent / f".{stamp}.backup"
+    elsewhere = target.parent / "moved-replacement"
+    target.mkdir(parents=True)
+    (target / "old").write_text("old")
+    monkeypatch.setattr(r, "REPO_ROOT", tmp_path)
+
+    def complete(*_args):
+        (target / "complete").write_text("new")
+        target.rename(elsewhere)
+        return 0
+
+    monkeypatch.setattr(r, "_populate_bundle", complete)
+    with r._stamp_lock(tmp_path, stamp) as lock:
+        monkeypatch.setattr(r, "inspect_binary", lambda _: ("0" * 64, False))
+        monkeypatch.setattr(r, "_reproduce", lambda *args: r._reproduce_owned(
+            tmp_path / "bin", "0" * 64, False, True, {}, b"config", [], {}, stamp, lock))
+        assert r.reproduce(tmp_path / "bin", force=True) == 2
+    diagnostic = capsys.readouterr().err
+    assert "completed replacement identity changed" in diagnostic
+    assert str(backup) in diagnostic
+    assert (backup / "old").read_text() == "old"
+    assert (elsewhere / "complete").read_text() == "new"
+    assert not target.exists()
 
 
 def test_force_discards_backup_only_after_complete_result(tmp_path, monkeypatch):
